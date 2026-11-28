@@ -58,7 +58,9 @@ def read_series_csv(
     Baris yang diawali ``#`` dianggap komentar. ``time_column`` dan ``value_columns`` boleh
     berupa nama kolom atau indeks (0 = kolom pertama). Waktu dikembalikan dalam UTC.
     """
-    df = pd.read_csv(path, sep=None, engine="python", comment="#", skipinitialspace=True)
+    # utf-8-sig membuang BOM di awal berkas (ada pada unduhan Tidara); tanpa itu baris komentar
+    # pertama tidak dikenali sebagai komentar
+    df = pd.read_csv(path, sep=None, engine="python", comment="#", skipinitialspace=True, encoding="utf-8-sig")
     df.columns = [str(c).strip() for c in df.columns]
 
     def col(c: str | int) -> str:

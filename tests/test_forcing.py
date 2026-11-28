@@ -146,3 +146,20 @@ def test_tide_drives_flow_in_cli(tmp_path, config_file):
     with xr.open_dataset(config_file.parent / "out" / "hydro.nc") as ds:
         assert float(np.nanmax(np.abs(ds["eta"].isel(time=-1)))) > 0.05
         assert float(np.nanmax(np.hypot(ds["u"], ds["v"]))) > 0.01
+
+
+def test_tidara_series_format(tmp_path):
+    """Format unduhan "series CSV" Tidara: BOM, satu baris komentar, kolom date_time dan height_m_above_LAT."""
+    p = tmp_path / "tidara_PT_-2.387_109.128_series.csv"
+    text = (
+        "\ufeff# Tidara tide prediction - Sea point (PT); astronomical tide only; times UTC (UTC+0)\n"
+        "date_time,height_m_above_LAT\n"
+        "2026-11-28 00:00,1.670\n2026-11-28 00:30,1.781\n2026-11-28 01:00,1.883\n"
+    )
+    p.write_bytes(text.encode("utf-8"))
+    df = read_series_csv(p, "date_time", ["height_m_above_LAT"])
+    assert df.index[1] == pd.Timestamp("2026-11-28 00:30")
+    assert df.iloc[:, 0].tolist() == [1.670, 1.781, 1.883]
+    # kolom berdasarkan indeks juga berfungsi (bawaan konfigurasi)
+    (pt,) = tide_points_from_csv([(109.128, -2.387, p)], datetime(2026, 11, 28))
+    assert pt.time.tolist() == [0.0, 1800.0, 3600.0]
