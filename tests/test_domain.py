@@ -92,3 +92,17 @@ def test_warns_when_bathymetry_does_not_cover_domain(config_file: Path):
     cfg = cfg.model_copy(update={"domain": cfg.domain.model_copy(update={"north": -2.5})})  # sumber berhenti di -3
     with pytest.warns(UserWarning, match="tidak punya data batimetri"):
         build_domain(cfg)
+
+
+def test_cli_run_writes_hydro(config_file: Path):
+    import yaml
+
+    raw = yaml.safe_load(config_file.read_text())
+    raw["hydro"] = {"start": "2025-01-01T00:00:00", "duration_hours": 1, "output_interval_minutes": 30}
+    config_file.write_text(yaml.safe_dump(raw))
+    result = CliRunner().invoke(app, ["run", str(config_file)])
+    assert result.exit_code == 0, result.output
+    out = config_file.parent / "out" / "hydro.nc"
+    with xr.open_dataset(out) as ds:
+        assert ds.sizes["time"] == 3
+        assert str(ds["time"].values[0]).startswith("2025-01-01")

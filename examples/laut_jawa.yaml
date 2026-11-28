@@ -26,3 +26,12 @@ bathymetry:
   positive: up
   min_depth: 5.0
   dry_threshold: 0.0
+
+hydro:
+  start: 2025-01-01T00:00:00
+  duration_hours: 720          # 30 hari
+  output_interval_minutes: 60
+  # dt otomatis dari kriteria CFL (sekitar 20 detik karena perairan dalam di sisi timur)
+  cfl: 0.7
+  drag_coefficient: 0.0025
+  boundary_type: flather

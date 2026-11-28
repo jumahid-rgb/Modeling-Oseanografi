@@ -6,6 +6,7 @@ sehingga satu folder kasus (konfigurasi + data) bisa dipindah utuh.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -68,6 +69,18 @@ class BathymetryConfig(_Strict):
     )
 
 
+class HydroConfig(_Strict):
+    """Pengaturan solver hidrodinamika 2D."""
+
+    start: datetime = Field(description="Waktu mulai simulasi (UTC)")
+    duration_hours: float = Field(gt=0)
+    output_interval_minutes: float = Field(default=60.0, gt=0)
+    dt: float | None = Field(default=None, gt=0, description="Langkah waktu (s); kosong = otomatis dari CFL")
+    cfl: float = Field(default=0.7, gt=0, le=1.0, description="Faktor keamanan bila dt otomatis")
+    drag_coefficient: float = Field(default=0.0025, ge=0, description="Koefisien gesekan dasar kuadratik")
+    boundary_type: Literal["flather", "clamped"] = "flather"
+
+
 class ModelConfig(_Strict):
     """Konfigurasi lengkap satu kasus model."""
 
@@ -76,6 +89,7 @@ class ModelConfig(_Strict):
     location: LocationConfig
     domain: DomainConfig
     bathymetry: BathymetryConfig
+    hydro: HydroConfig | None = None
 
     def resolve_paths(self, base: Path) -> "ModelConfig":
         """Kembalikan salinan dengan semua jalur relatif dijadikan absolut terhadap ``base``."""
