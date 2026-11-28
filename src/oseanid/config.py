@@ -37,6 +37,10 @@ class DomainConfig(_Strict):
         default_factory=list,
         description="Sisi kotak domain yang berupa laut terbuka (menerima syarat batas)",
     )
+    exclude: list[list[tuple[float, float]]] = Field(
+        default_factory=list,
+        description="Poligon [(bujur, lintang), ...] yang dikeluarkan dari domain (diperlakukan sebagai darat)",
+    )
 
     @model_validator(mode="after")
     def _check_bounds(self) -> "DomainConfig":
@@ -48,6 +52,8 @@ class DomainConfig(_Strict):
             raise ValueError("domain harus memuat minimal 2 x 2 sel pada resolusi ini")
         if len(set(self.open_boundaries)) != len(self.open_boundaries):
             raise ValueError("open_boundaries berisi sisi yang berulang")
+        if any(len(poly) < 3 for poly in self.exclude):
+            raise ValueError("setiap poligon exclude butuh minimal 3 titik")
         return self
 
 
