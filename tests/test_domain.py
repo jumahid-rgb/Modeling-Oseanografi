@@ -106,3 +106,17 @@ def test_cli_run_writes_hydro(config_file: Path):
     with xr.open_dataset(out) as ds:
         assert ds.sizes["time"] == 3
         assert str(ds["time"].values[0]).startswith("2025-01-01")
+
+
+def test_exclude_polygon_removes_sea_and_disconnected_part(config_file: Path):
+    cfg = load_config(config_file)
+    base, _ = build_domain(cfg)
+    # potong selebar domain di lat -4.8..-4.7: laut di selatannya terputus dari batas utara
+    cut = [(109.0, -4.8), (113.0, -4.8), (113.0, -4.7), (109.0, -4.7)]
+    cfg = cfg.model_copy(update={"domain": cfg.domain.model_copy(update={"exclude": [cut]})})
+    ds, rep = build_domain(cfg)
+    sea = ds["mask"].values.astype(bool)
+    lat2d = np.meshgrid(ds.lon, ds.lat)[1]
+    assert not sea[lat2d < -4.7].any()  # bagian selatan terputus dan dibuang
+    assert sea[lat2d > -4.6].sum() == base["mask"].values.astype(bool)[lat2d > -4.6].sum()
+    assert rep.n_removed_basins >= 1
