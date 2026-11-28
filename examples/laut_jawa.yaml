@@ -58,7 +58,8 @@ tide:
     - {lon: 117.999, lat: -5.105, file: ../data/pasut/Timur_2_tidara_PT_-5.105_117.999_2026-11-01_series.csv}
     - {lon: 117.999, lat: -7.266, file: ../data/pasut/Timur_1_tidara_PT_-7.266_117.999_2026-11-01_series.csv}
     - {lon: 105.161, lat: -6.276, file: ../data/pasut/Barat_2_tidara_PT_-6.276_105.161_2026-11-01_series.csv}
-    # Stasiun Bangka (BNGK) belum dipakai karena koordinatnya belum diketahui.
+    # Stasiun Bangka (BNGK), dipakai untuk batas barat (Selat Bangka) dan ujung barat batas utara
+    - {lon: 105.0561, lat: -2.2298, file: ../data/pasut/Barat_1_tidara_BNGK_2026-11-01_series.csv}
 
 # Angin: ERA5 single levels (u10, v10, msl) dalam NetCDF.
 # Alternatif satu titik:
