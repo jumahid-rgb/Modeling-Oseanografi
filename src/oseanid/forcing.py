@@ -234,7 +234,7 @@ class Era5Wind:
 
     def __init__(
         self,
-        path: str | Path,
+        path: str | Path | list[str | Path],
         grid: HydroGrid,
         start: datetime,
         u: str = "u10",
@@ -242,7 +242,11 @@ class Era5Wind:
         pressure: str | None = "msl",
         ramp_seconds: float = 0.0,
     ) -> None:
-        ds = xr.open_dataset(path)
+        if isinstance(path, (list, tuple)):
+            parts = [xr.open_dataset(p).drop_vars(["number", "expver"], errors="ignore") for p in path]
+            ds = xr.merge(parts, compat="override", join="outer")
+        else:
+            ds = xr.open_dataset(path)
         tname = next((n for n in _TIME_NAMES if n in ds.dims or n in ds.coords), None)
         if tname is None:
             raise ValueError(f"Koordinat waktu tidak ditemukan di {path}")

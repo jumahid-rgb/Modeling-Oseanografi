@@ -126,6 +126,25 @@ def test_era5_interpolation_in_space_and_time(tmp_path):
     assert np.allclose(np.diff(pa, axis=1), 10.0 * 0.1)
 
 
+def test_era5_from_separate_files(tmp_path):
+    """Unduhan CDS baru memisahkan tiap variabel ke berkas sendiri, dengan koordinat 'number'."""
+    g = channel(nx=10, ny=6, res=0.1)
+    lon = np.arange(99.5, 102.0, 0.25)
+    lat = np.arange(1.0, -1.01, -0.25)
+    time = pd.date_range("2025-01-01", periods=2, freq="D")
+    coords = {"valid_time": time, "latitude": lat, "longitude": lon, "number": 0}
+    shape = (time.size, lat.size, lon.size)
+    paths = []
+    for name, val in (("u10", 6.0), ("v10", 0.0)):
+        p = tmp_path / f"{name}.nc"
+        xr.Dataset({name: (("valid_time", "latitude", "longitude"), np.full(shape, val))}, coords=coords).to_netcdf(p)
+        paths.append(p)
+    fn = Era5Wind(paths, g, START, pressure=None)
+    tx, ty, pa = fn(3600.0)
+    assert np.allclose(tx, wind_stress(np.array([6.0]), np.array([0.0]))[0][0])
+    assert np.allclose(ty, 0.0) and np.allclose(pa, 0.0)
+
+
 def test_tide_drives_flow_in_cli(tmp_path, config_file):
     import yaml
     from typer.testing import CliRunner

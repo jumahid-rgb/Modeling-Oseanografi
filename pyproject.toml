@@ -23,7 +23,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "rasterio>=1.3"]
+tif = ["rasterio>=1.3"]
 
 [project.scripts]
 oseanid = "oseanid.cli:app"

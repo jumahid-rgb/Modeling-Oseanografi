@@ -59,7 +59,10 @@ class DomainConfig(_Strict):
 
 
 class BathymetryConfig(_Strict):
-    """Grid batimetri NetCDF (misalnya GEBCO atau BATNAS yang sudah diubah ke NetCDF)."""
+    """Grid batimetri NetCDF atau GeoTIFF (misalnya GEBCO atau BATNAS).
+
+    Untuk GeoTIFF, ``variable`` diabaikan dan band pertama yang dipakai.
+    """
 
     file: Path
     variable: str = Field(default="elevation", description="Nama variabel ketinggian/kedalaman")
@@ -113,10 +116,14 @@ class TideConfig(_Strict):
 
 
 class Era5WindConfig(_Strict):
-    """Angin 10 m dan tekanan permukaan laut ERA5 (NetCDF)."""
+    """Angin 10 m dan tekanan permukaan laut ERA5 (NetCDF).
+
+    ``file`` boleh satu berkas atau daftar berkas (misalnya unduhan CDS yang memisahkan
+    u10, v10, dan tekanan ke berkas berbeda); semuanya digabung menurut nama variabel.
+    """
 
     type: Literal["era5"]
-    file: Path
+    file: Path | list[Path]
     u: str = "u10"
     v: str = "v10"
     pressure: str | None = "msl"
@@ -156,7 +163,10 @@ class ModelConfig(_Strict):
             pts = [pt.model_copy(update={"file": fix(pt.file)}) for pt in self.tide.points]
             update["tide"] = self.tide.model_copy(update={"points": pts})
         if self.wind is not None:
-            update["wind"] = self.wind.model_copy(update={"file": fix(self.wind.file)})
+            f = self.wind.file
+            update["wind"] = self.wind.model_copy(
+                update={"file": [fix(p) for p in f] if isinstance(f, list) else fix(f)}
+            )
         return self.model_copy(
             update={
                 **update,

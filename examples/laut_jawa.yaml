@@ -24,8 +24,8 @@ domain:
        [112.0, -7.6], [114.0, -7.9], [114.3, -8.0], [114.3, -8.6], [104.9, -8.6]]
 
 bathymetry:
-  # GEBCO grid (ketinggian, negatif di laut) dipotong ke kawasan Indonesia
-  file: ../data/gebco/gebco_indonesia.nc
+  # GEBCO 2024 (ketinggian, negatif di laut) dipotong ke Laut Jawa; NetCDF atau GeoTIFF
+  file: ../Data/gebco_2024_lautjawa.tif
   variable: elevation
   positive: up
   min_depth: 5.0
@@ -66,4 +66,8 @@ tide:
 #   wind: {type: point, file: ../data/angin/stasiun.csv, columns: [1, 2], kind: speed_direction}
 wind:
   type: era5
-  file: ../data/era5/era5_jawa_2026-11.nc
+  # Unduhan CDS (Data/ERA5_November2026.zip) diekstrak ke Data/era5/; satu berkas per variabel
+  file:
+    - ../Data/era5/10m_u_component_of_wind_stream-oper_daily-mean.nc
+    - ../Data/era5/10m_v_component_of_wind_0_daily-mean.nc
+  pressure: null   # berkas ini hanya punya tekanan permukaan (sp), bukan msl

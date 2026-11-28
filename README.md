@@ -46,10 +46,10 @@ Keluaran `domain.nc` (CF-1.8) berisi:
 Data tidak disimpan di repositori. Untuk contoh Laut Jawa, letakkan di folder `data/`:
 
 - **Daratan:** [OSM Land Polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) versi WGS84 (`data/land-polygons/land_polygons.shp`), atau garis pantai poligon dari Ina-Geoportal BIG.
-- **Batimetri:** grid [GEBCO](https://www.gebco.net/data_and_products/gridded_bathymetry_data/) dipotong ke kawasan Indonesia dalam NetCDF (`data/gebco/gebco_indonesia.nc`), atau BATNAS dari BIG setelah diubah ke NetCDF (atur `positive` sesuai konvensinya).
+- **Batimetri:** grid [GEBCO](https://www.gebco.net/data_and_products/gridded_bathymetry_data/) dipotong ke kawasan Indonesia dalam NetCDF atau GeoTIFF (GeoTIFF butuh `pip install -e .[tif]`), atau BATNAS dari BIG setelah diubah ke NetCDF (atur `positive` sesuai konvensinya).
 
 - **Pasut:** CSV deret waktu elevasi di beberapa titik dekat batas terbuka, misalnya "Download series CSV" dari [Tidara](https://syahperdana.github.io/tidara/) (unduh manual; pilih UTC, interval 10–30 menit, rentang menutupi seluruh simulasi). Elevasi di sel batas diinterpolasi dari dua titik terdekat (IDW). Rata-rata deret dibuang (`demean`) sehingga datum LAT menjadi muka laut rata-rata.
-- **Angin:** ERA5 single levels (`u10`, `v10`, `msl`) dalam NetCDF dari Copernicus Climate Data Store, atau CSV angin satu titik (waktu, kecepatan m/s, arah datang derajat) yang diberlakukan seragam di seluruh domain. Tegangan angin memakai koefisien seret Large & Pond (1981).
+- **Angin:** ERA5 single levels (`u10`, `v10`, `msl`) dalam NetCDF dari Copernicus Climate Data Store (boleh satu berkas atau daftar berkas per variabel; bila hanya ada tekanan permukaan `sp`, set `pressure: null` karena `sp` di darat dipengaruhi ketinggian), atau CSV angin satu titik (waktu, kecepatan m/s, arah datang derajat) yang diberlakukan seragam di seluruh domain. Tegangan angin memakai koefisien seret Large & Pond (1981).
 
 Catatan modul lokasi: poligon daratan adalah masukan yang disarankan. Garis pantai berupa garis hanya bisa dipakai bila membentuk cincin tertutup; garis terbuka diabaikan dengan peringatan.
 
