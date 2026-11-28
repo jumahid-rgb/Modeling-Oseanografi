@@ -40,4 +40,4 @@ def test_unknown_key_rejected(tmp_path: Path, config_file: Path):
 def test_example_config_is_valid():
     example = Path(__file__).parents[1] / "examples" / "laut_jawa.yaml"
     cfg = load_config(example)
-    assert cfg.domain.open_boundaries == ["north", "east", "west", "south"]
+    assert cfg.domain.open_boundaries == ["north", "east", "west"]
