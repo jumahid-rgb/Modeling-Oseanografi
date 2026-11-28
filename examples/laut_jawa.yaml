@@ -17,6 +17,11 @@ domain:
   # Laut terbuka: Selat Karimata (utara), Laut Bali dan Selat Makassar (timur),
   # Selat Sunda dan Selat Bangka (barat). Sisi selatan ditutup (keputusan 28 Nov 2026).
   open_boundaries: [north, east, west]
+  # Samudra Hindia di selatan Jawa dikeluarkan: poligon memotong mulut selatan Selat Sunda
+  # (Sumatra ke Ujung Kulon), menyusuri daratan Jawa, lalu turun di barat Selat Bali.
+  exclude:
+    - [[104.9, -5.9], [105.25, -6.6], [106.5, -6.9], [108.0, -7.0], [110.0, -7.2],
+       [112.0, -7.6], [114.0, -7.9], [114.3, -8.0], [114.3, -8.6], [104.9, -8.6]]
 
 bathymetry:
   # GEBCO grid (ketinggian, negatif di laut) dipotong ke kawasan Indonesia

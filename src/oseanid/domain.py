@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import numpy as np
+import shapely
+from shapely.geometry import Polygon
 import xarray as xr
 from scipy import ndimage
 
@@ -81,6 +83,9 @@ def build_domain(cfg: ModelConfig) -> tuple[xr.Dataset, DomainReport]:
 
     land = load_land(cfg.location.land, bbox=grid.bounds)
     is_land = land_mask(land, grid)
+    if d.exclude:
+        excluded = shapely.union_all([shapely.make_valid(Polygon(p)) for p in d.exclude])
+        is_land |= land_mask(excluded, grid)
     depth = load_elevation(b.file, b.variable, b.positive, grid)
 
     no_data = ~is_land & ~np.isfinite(depth)
