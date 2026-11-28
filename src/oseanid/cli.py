@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from datetime import timedelta
 from pathlib import Path
 
 import typer
@@ -74,6 +76,9 @@ def run(
     ds, rep = build_domain(cfg)
     grid = HydroGrid.from_domain(ds)
     dt = hc.dt or grid.max_stable_dt(cfl=hc.cfl)
+    # sesuaikan dt agar interval keluaran tepat kelipatan langkah waktu
+    out_every = (cfg.tss.output_interval_minutes if cfg.tss else hc.output_interval_minutes) * 60
+    dt = out_every / math.ceil(out_every / dt)
     typer.echo(f"Domain {rep.shape[1]} x {rep.shape[0]} sel, dt = {dt:.1f} s")
     ramp = hc.ramp_hours * 3600
 
@@ -86,6 +91,11 @@ def run(
         )
         boundary = tide_boundary(grid, pts, ramp_seconds=ramp)
         typer.echo(f"Pasut: {len(pts)} titik di batas terbuka")
+    elif cfg.nest is not None:
+        from .nesting import parent_boundary
+
+        boundary = parent_boundary(cfg.nest.parent, grid, hc.start)
+        typer.echo(f"Nesting: batas dari {cfg.nest.parent}")
     elif rep.n_open_boundary:
         typer.echo("Peringatan: ada batas terbuka tetapi tidak ada data pasut; elevasi luar = 0")
 
@@ -100,11 +110,60 @@ def run(
 
     sim = Simulation(grid, dt=dt, drag_coefficient=hc.drag_coefficient, boundary_type=hc.boundary_type,
                      boundary=boundary, atmosphere=atmos)
-    out_ds = sim.run(hc.duration_hours * 3600, hc.output_interval_minutes * 60, start=hc.start)
+    if cfg.nest is not None and cfg.nest.initialize:
+        from .nesting import initial_state_from_parent
+
+        sim.state.eta, sim.state.u, sim.state.v = initial_state_from_parent(cfg.nest.parent, grid, hc.start)
+    cfg.output_dir.mkdir(parents=True, exist_ok=True)
+    if cfg.tss is None:
+        out_ds = sim.run(hc.duration_hours * 3600, hc.output_interval_minutes * 60, start=hc.start)
+    else:
+        out_ds = _run_tss(cfg, sim, grid)
     out = cfg.output_dir / "hydro.nc"
-    out.parent.mkdir(parents=True, exist_ok=True)
     out_ds.to_netcdf(out)
     typer.echo(f"Disimpan ke {out}")
+
+
+def _run_tss(cfg, sim, grid):
+    from .sediment import PointSource, SedimentParams, TssModel, run_coupled
+
+    hc, tc = cfg.hydro, cfg.tss
+    t0 = hc.start
+
+    def rel(t):
+        return (t.replace(tzinfo=None) - t0.replace(tzinfo=None)).total_seconds()
+
+    sources = [PointSource(s.lon, s.lat, rel(s.start), rel(s.end), s.flow, s.concentration) for s in tc.sources]
+    params = SedimentParams(
+        settling_velocity=tc.settling_velocity,
+        critical_erosion_stress=tc.critical_erosion_stress,
+        critical_deposition_stress=tc.critical_deposition_stress,
+        erosion_rate=tc.erosion_rate,
+        diffusivity=tc.diffusivity,
+        drag_coefficient=hc.drag_coefficient,
+    )
+    tss = TssModel(grid, params, sources)
+    for s, src in zip(tc.sources, sources):
+        typer.echo(f"TSS: sumber '{s.name}' {src.load:.3g} kg/s dari {s.start:%Y-%m-%d %H:%M} s.d. {s.end:%Y-%m-%d %H:%M}")
+    hydro_ds, tss_ds, info = run_coupled(
+        sim, tss, hc.duration_hours * 3600, tc.output_interval_minutes * 60, hc.start,
+        transport_dt=tc.transport_dt, stop_below=tc.stop_below,
+        stop_after=max(src.end for src in sources), log=typer.echo,
+    )
+    out = cfg.output_dir / "tss.nc"
+    tss_ds.to_netcdf(out)
+    typer.echo(
+        f"Massa dibuang {info['released_kg'] / 1e3:.1f} t; melayang {info['suspended_kg'] / 1e3:.2f} t; "
+        f"di dasar {info['bed_kg'] / 1e3:.1f} t"
+    )
+    if tc.stop_below is not None:
+        if info["stopped_at"] is None:
+            typer.echo(f"Peringatan: TSS maksimum belum turun di bawah {tc.stop_below} mg/L sampai akhir simulasi")
+        else:
+            when = t0 + timedelta(seconds=info["stopped_at"])
+            typer.echo(f"TSS maksimum < {tc.stop_below} mg/L pada {when:%Y-%m-%d %H:%M} UTC; simulasi dihentikan")
+    typer.echo(f"Disimpan ke {out}")
+    return hydro_ds
 
 
 if __name__ == "__main__":  # pragma: no cover

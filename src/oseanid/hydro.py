@@ -123,7 +123,7 @@ class HydroGrid:
         return float(np.sum(np.where(self.sea, eta, 0.0) * area))
 
 
-@numba.njit(cache=True)
+@numba.njit(cache=True, parallel=True)
 def _step(
     eta, u, v, h, sea, obc, umask, vmask, dxc, dxv, dy, fu, fv,
     taux, tauy, pa, eta_ext, un_ext, dt, cd, clamped,
@@ -135,7 +135,8 @@ def _step(
 
     # --- Kontinuitas: fluks volume melalui sisi sel (kedalaman total di sisi = rata-rata) ---
     eta_new = eta.copy()
-    for j in range(ny):
+    for jj in numba.prange(ny):
+        j = np.int64(jj)
         area = dxc[j] * dy
         for i in range(nx):
             if not sea[j, i]:
@@ -179,7 +180,8 @@ def _step(
 
     # --- Momentum u (dengan eta baru) ---
     u_new = u.copy()
-    for j in range(ny):
+    for jj in numba.prange(ny):
+        j = np.int64(jj)
         for i in range(nx + 1):
             if not umask[j, i]:
                 u_new[j, i] = 0.0
@@ -205,7 +207,8 @@ def _step(
 
     # --- Momentum v (dengan eta dan u baru) ---
     v_new = v.copy()
-    for j in range(ny + 1):
+    for jj in numba.prange(ny + 1):
+        j = np.int64(jj)
         for i in range(nx):
             if not vmask[j, i]:
                 v_new[j, i] = 0.0
@@ -298,9 +301,9 @@ class Simulation:
         nan = np.nan
         return (
             s.time,
-            np.where(g.sea, s.eta, nan),
-            np.where(g.sea, uc, nan),
-            np.where(g.sea, vc, nan),
+            np.where(g.sea, s.eta, nan).astype("float32"),
+            np.where(g.sea, uc, nan).astype("float32"),
+            np.where(g.sea, vc, nan).astype("float32"),
         )
 
     def _to_dataset(self, snaps, start: datetime) -> xr.Dataset:
