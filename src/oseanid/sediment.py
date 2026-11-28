@@ -169,6 +169,7 @@ class TssModel:
     grid: HydroGrid
     params: SedimentParams
     sources: list[PointSource]
+    name: str = "tss"
     c: np.ndarray = field(init=False)  # kg m-3
     bed: np.ndarray = field(init=False)  # kg m-2, sedimen buangan di dasar
     released: float = field(default=0.0, init=False)  # kg
@@ -222,7 +223,7 @@ class TssModel:
 
 def run_coupled(
     sim: Simulation,
-    tss: TssModel,
+    tss: TssModel | list[TssModel],
     duration: float,
     output_interval: float,
     start: datetime,
@@ -233,17 +234,21 @@ def run_coupled(
 ) -> tuple[xr.Dataset, xr.Dataset, dict]:
     """Jalankan arus dan TSS bersama.
 
+    ``tss`` boleh berupa daftar model, satu per fraksi ukuran butir; semuanya memakai arus
+    yang sama dan TSS total adalah jumlahnya.
+
     Bila ``stop_below`` (mg/L) diisi, simulasi berhenti pada langkah transport pertama setelah
     ``stop_after`` detik ketika konsentrasi maksimum di seluruh perairan < ``stop_below``;
     keadaan saat itu ikut disimpan sebagai keluaran terakhir.
     """
+    models = tss if isinstance(tss, list) else [tss]
     dt = sim.dt
     sub = max(int(round(transport_dt / dt)), 1)
     every = max(int(round(output_interval / dt)), 1)
     n_steps = int(round(duration / dt))
     g = sim.grid
     hydro_snaps = [sim._snapshot()]
-    tss_snaps = [_tss_snapshot(tss, sim)]
+    tss_snaps = [_tss_snapshot(models, sim)]
     fu_acc = np.zeros((g.shape[0], g.shape[1] + 1))
     fv_acc = np.zeros((g.shape[0] + 1, g.shape[1]))
     eta_block = sim.state.eta.copy()
@@ -261,60 +266,65 @@ def run_coupled(
             s = sim.state
             uc = 0.5 * (s.u[:, :-1] + s.u[:, 1:])
             vc = 0.5 * (s.v[:-1, :] + s.v[1:, :])
-            tss.step(eta_block, s.eta, fu_acc / nacc, fv_acc / nacc, uc, vc, t_block, nacc * dt)
+            for m in models:
+                m.step(eta_block, s.eta, fu_acc / nacc, fv_acc / nacc, uc, vc, t_block, nacc * dt)
             fu_acc[:] = 0.0
             fv_acc[:] = 0.0
             nacc = 0
             eta_block = s.eta.copy()
             t_block = s.time
-            cmax = float(np.max(tss.c)) * 1e3
+            cmax = float(np.max(sum(m.c for m in models))) * 1e3
             info["max_series"].append((s.time, cmax))
             if stop_below is not None and s.time > stop_after and cmax < stop_below:
                 info["stopped_at"] = s.time
                 hydro_snaps.append(sim._snapshot())
-                tss_snaps.append(_tss_snapshot(tss, sim))
+                tss_snaps.append(_tss_snapshot(models, sim))
                 break
         if k % every == 0:
             hydro_snaps.append(sim._snapshot())
-            tss_snaps.append(_tss_snapshot(tss, sim))
+            tss_snaps.append(_tss_snapshot(models, sim))
             if log is not None and int(round(sim.state.time)) % 21600 == 0:
-                cmax = float(np.max(tss.c)) * 1e3
+                cmax = float(np.max(sum(m.c for m in models))) * 1e3
                 log(f"  {start + timedelta(seconds=sim.state.time):%Y-%m-%d %H:%M}  TSS maks {cmax:.3g} mg/L")
-    info["released_kg"] = tss.released
-    info["suspended_kg"] = tss.suspended_mass(sim.state.eta)
-    info["bed_kg"] = float(np.sum(tss.bed * tss.area))
-    return sim._to_dataset(hydro_snaps, start), _tss_dataset(tss_snaps, tss, start), info
+    info["released_kg"] = sum(m.released for m in models)
+    info["suspended_kg"] = sum(m.suspended_mass(sim.state.eta) for m in models)
+    info["bed_kg"] = sum(float(np.sum(m.bed * m.area)) for m in models)
+    return sim._to_dataset(hydro_snaps, start), _tss_dataset(tss_snaps, models, start), info
 
 
-def _tss_snapshot(tss: TssModel, sim: Simulation):
-    sea = tss.grid.sea
-    return (
-        sim.state.time,
-        np.where(sea, tss.c * 1e3, np.nan).astype("float32"),
-        np.where(sea, tss.bed * 1e3, np.nan).astype("float32"),
-    )
+def _tss_snapshot(models: list[TssModel], sim: Simulation):
+    sea = models[0].grid.sea
+    per = np.stack([np.where(sea, m.c * 1e3, np.nan) for m in models]).astype("float32")
+    bed = np.where(sea, sum(m.bed for m in models) * 1e3, np.nan).astype("float32")
+    return sim.state.time, per.sum(axis=0), bed, per
 
 
-def _tss_dataset(snaps, tss: TssModel, start: datetime) -> xr.Dataset:
+def _tss_dataset(snaps, models: list[TssModel], start: datetime) -> xr.Dataset:
     times = [start + timedelta(seconds=t) for t, *_ in snaps]
     dims = ("time", "lat", "lon")
-    p = tss.params
+    grid = models[0].grid
+    p = models[0].params
+    data = {
+        "tss": (dims, np.stack([s[1] for s in snaps]), {
+            "long_name": "TSS tambahan akibat buangan (rata-rata kedalaman)", "units": "mg L-1"}),
+        "bed_mass": (dims, np.stack([s[2] for s in snaps]), {
+            "long_name": "Sedimen buangan yang mengendap di dasar", "units": "g m-2"}),
+    }
+    if len(models) > 1:
+        data["tss_fraction"] = (("time", "fraction", "lat", "lon"), np.stack([s[3] for s in snaps]), {
+            "long_name": "TSS tambahan per fraksi", "units": "mg L-1"})
     return xr.Dataset(
-        {
-            "tss": (dims, np.stack([s[1] for s in snaps]).astype("float32"), {
-                "long_name": "TSS tambahan akibat buangan (rata-rata kedalaman)", "units": "mg L-1"}),
-            "bed_mass": (dims, np.stack([s[2] for s in snaps]).astype("float32"), {
-                "long_name": "Sedimen buangan yang mengendap di dasar", "units": "g m-2"}),
-        },
+        data,
         coords={
             "time": ("time", np.array(times, dtype="datetime64[ns]")),
-            "lon": ("lon", tss.grid.lon, {"standard_name": "longitude", "units": "degrees_east"}),
-            "lat": ("lat", tss.grid.lat, {"standard_name": "latitude", "units": "degrees_north"}),
+            "lon": ("lon", grid.lon, {"standard_name": "longitude", "units": "degrees_east"}),
+            "lat": ("lat", grid.lat, {"standard_name": "latitude", "units": "degrees_north"}),
+            "fraction": ("fraction", [m.name for m in models]),
+            "settling_velocity": ("fraction", [m.params.settling_velocity for m in models], {"units": "m s-1"}),
         },
         attrs={
             "Conventions": "CF-1.8",
             "source": f"oseanid {__version__}, modul TSS adveksi-difusi",
-            "settling_velocity_m_s": p.settling_velocity,
             "critical_erosion_stress_Pa": p.critical_erosion_stress,
             "erosion_rate_kg_m2_s": p.erosion_rate,
             "diffusivity_m2_s": p.diffusivity,

@@ -142,9 +142,24 @@ def _run_tss(cfg, sim, grid):
         diffusivity=tc.diffusivity,
         drag_coefficient=hc.drag_coefficient,
     )
-    tss = TssModel(grid, params, sources)
+    if tc.fractions is None:
+        tss = [TssModel(grid, params, sources)]
+    else:
+        from dataclasses import replace
+
+        tss = [
+            TssModel(
+                grid,
+                replace(params, settling_velocity=f.settling_velocity),
+                [replace(src, concentration=src.concentration * f.fraction) for src in sources],
+                name=f.name,
+            )
+            for f in tc.fractions
+        ]
+        for f in tc.fractions:
+            typer.echo(f"  fraksi {f.name}: {f.fraction:.0%}, ws = {f.settling_velocity * 1e3:.3g} mm/s")
     for s, src in zip(tc.sources, sources):
-        typer.echo(f"TSS: sumber '{s.name}' {src.load:.3g} kg/s dari {s.start:%Y-%m-%d %H:%M} s.d. {s.end:%Y-%m-%d %H:%M}")
+        typer.echo(f"TSS: sumber '{s.name}' {src.load:.3g} kg/s total dari {s.start:%Y-%m-%d %H:%M} s.d. {s.end:%Y-%m-%d %H:%M}")
     hydro_ds, tss_ds, info = run_coupled(
         sim, tss, hc.duration_hours * 3600, tc.output_interval_minutes * 60, hc.start,
         transport_dt=tc.transport_dt, stop_below=tc.stop_below,

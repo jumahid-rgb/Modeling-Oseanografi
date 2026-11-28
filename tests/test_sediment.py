@@ -109,3 +109,19 @@ def test_open_boundary_lets_plume_leave():
     mass, vol1 = _transport(c, vol, fu, np.zeros((ny + 1, nx)), g.sea, g.umask, g.vmask, g.dxc, g.dy,
                             np.full((ny, nx), 10.0), 0.0, 300.0)
     assert np.sum(mass) < np.sum(c * vol)
+
+
+def test_fractions_share_flow_and_sum_to_total():
+    g = channel(nx=30, ny=3)
+    sim = seiche_sim(g)
+    src = dict(lon=float(g.lon[10]), lat=float(g.lat[1]), start=0.0, end=3600.0, flow=5.0)
+    fast = TssModel(g, SedimentParams(settling_velocity=1e-3, diffusivity=10.0, **NO_EROSION),
+                    [PointSource(concentration=200.0, **src)], name="kasar")
+    slow = TssModel(g, SedimentParams(settling_velocity=0.0, diffusivity=10.0, **NO_EROSION),
+                    [PointSource(concentration=100.0, **src)], name="halus")
+    _, out, info = run_coupled(sim, [fast, slow], 2 * 3600, 600, START, transport_dt=5 * sim.dt)
+    assert list(out.fraction.values) == ["kasar", "halus"]
+    assert np.allclose(out.tss, out.tss_fraction.sum("fraction"), rtol=1e-5)
+    assert np.isclose(info["released_kg"], 1.5 * 3600)
+    assert np.isclose(info["suspended_kg"] + info["bed_kg"], 1.5 * 3600, rtol=1e-9)
+    assert np.isclose(slow.suspended_mass(sim.state.eta), 0.5 * 3600, rtol=1e-9)

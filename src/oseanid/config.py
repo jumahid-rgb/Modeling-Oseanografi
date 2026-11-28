@@ -158,10 +158,21 @@ class TssSourceConfig(_Strict):
         return self
 
 
+class TssFractionConfig(_Strict):
+    """Satu fraksi butir dalam buangan, misalnya cuttings, bentonit, atau barit."""
+
+    name: str
+    fraction: float = Field(gt=0, le=1, description="Bagian massa dari konsentrasi buangan (0-1)")
+    settling_velocity: float = Field(ge=0, description="Kecepatan endap (m/s)")
+
+
 class TssConfig(_Strict):
     """Sebaran TSS tambahan akibat buangan (adveksi-difusi, pengendapan, resuspensi)."""
 
     sources: list[TssSourceConfig] = Field(min_length=1)
+    fractions: list[TssFractionConfig] | None = Field(
+        default=None, description="Fraksi butir; kosong = satu fraksi dengan settling_velocity"
+    )
     settling_velocity: float = Field(default=5e-4, ge=0, description="Kecepatan endap (m/s)")
     critical_erosion_stress: float = Field(default=0.2, gt=0, description="Tegangan geser kritis erosi (Pa)")
     critical_deposition_stress: float | None = Field(
@@ -175,6 +186,12 @@ class TssConfig(_Strict):
         default=None, gt=0,
         description="Hentikan bila TSS maksimum < nilai ini (mg/L) setelah semua buangan selesai",
     )
+
+    @model_validator(mode="after")
+    def _check_fractions(self) -> "TssConfig":
+        if self.fractions is not None and abs(sum(f.fraction for f in self.fractions) - 1.0) > 1e-6:
+            raise ValueError("Jumlah 'fraction' pada tss.fractions harus 1")
+        return self
 
 
 class NestConfig(_Strict):
