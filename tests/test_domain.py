@@ -120,3 +120,23 @@ def test_exclude_polygon_removes_sea_and_disconnected_part(config_file: Path):
     assert not sea[lat2d < -4.7].any()  # bagian selatan terputus dan dibuang
     assert sea[lat2d > -4.6].sum() == base["mask"].values.astype(bool)[lat2d > -4.6].sum()
     assert rep.n_removed_basins >= 1
+
+
+def test_geotiff_matches_netcdf(tmp_path, bathy_nc):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+
+    da = xr.open_dataset(bathy_nc)["elevation"].sortby("lat", ascending=False)
+    res = float(abs(da.lon[1] - da.lon[0]))
+    tif = tmp_path / "gebco.tif"
+    values = da.values.astype("int16")
+    values[0, 0] = -32767  # nodata
+    profile = dict(driver="GTiff", height=values.shape[0], width=values.shape[1], count=1, dtype="int16",
+                   crs="EPSG:4326", nodata=-32767,
+                   transform=from_origin(float(da.lon[0]) - res / 2, float(da.lat[0]) + res / 2, res, res))
+    with rasterio.open(tif, "w", **profile) as dst:
+        dst.write(values, 1)
+    grid = Grid.from_bounds(110.0, 112.0, -6.0, -4.0, 1 / 30)
+    from_nc = load_elevation(bathy_nc, "elevation", "up", grid)
+    from_tif = load_elevation(tif, "elevation", "up", grid)
+    assert np.allclose(from_tif, from_nc, atol=1.0)  # beda hanya pembulatan int16

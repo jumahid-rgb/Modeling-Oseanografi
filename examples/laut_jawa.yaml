@@ -24,18 +24,50 @@ domain:
        [112.0, -7.6], [114.0, -7.9], [114.3, -8.0], [114.3, -8.6], [104.9, -8.6]]
 
 bathymetry:
-  # GEBCO grid (ketinggian, negatif di laut) dipotong ke kawasan Indonesia
-  file: ../data/gebco/gebco_indonesia.nc
+  # GEBCO 2024 (ketinggian, negatif di laut) dipotong ke Laut Jawa; NetCDF atau GeoTIFF
+  file: ../Data/gebco_2024_lautjawa.tif
   variable: elevation
   positive: up
   min_depth: 5.0
   dry_threshold: 0.0
 
 hydro:
-  start: 2025-01-01T00:00:00
-  duration_hours: 720          # 30 hari
+  start: 2026-11-01T00:00:00   # harus berada dalam rentang waktu CSV pasut dan data angin
+  duration_hours: 336          # 14 hari (unduhan Tidara contoh mencakup 15 hari)
   output_interval_minutes: 60
   # dt otomatis dari kriteria CFL (sekitar 20 detik karena perairan dalam di sisi timur)
   cfl: 0.7
   drag_coefficient: 0.0025
-  boundary_type: flather
+  # clamped: elevasi pasut dipaksakan di sel batas (cocok untuk data elevasi saja, misalnya Tidara)
+  boundary_type: clamped
+  ramp_hours: 24
+
+# Pasut: CSV "series" yang diunduh dari situs prediksi pasut (misalnya Tidara) di titik-titik
+# dekat batas terbuka. Waktu UTC, interval 10-30 menit, mencakup seluruh periode simulasi.
+# Koordinat di bawah hanya contoh; sesuaikan dengan titik yang diunduh.
+tide:
+  type: points
+  time_column: date_time            # nama kolom pada unduhan Tidara
+  value_column: height_m_above_LAT
+  timezone: UTC
+  demean: true          # tinggi relatif LAT diubah menjadi relatif muka laut rata-rata
+  points:               # titik unduhan Tidara (1 Nov - 16 Nov 2026, per jam)
+    - {lon: 108.461, lat: -1.978, file: ../data/pasut/Utara_2_tidara_PT_-1.978_108.461_2026-11-01_series.csv}
+    - {lon: 117.384, lat: -2.012, file: ../data/pasut/Utara_3_tidara_PT_-2.012_117.384_2026-11-01_series.csv}
+    - {lon: 117.990, lat: -3.240, file: ../data/pasut/Timur_3_tidara_PT_-3.240_117.990_2026-11-01_series.csv}
+    - {lon: 117.999, lat: -5.105, file: ../data/pasut/Timur_2_tidara_PT_-5.105_117.999_2026-11-01_series.csv}
+    - {lon: 117.999, lat: -7.266, file: ../data/pasut/Timur_1_tidara_PT_-7.266_117.999_2026-11-01_series.csv}
+    - {lon: 105.161, lat: -6.276, file: ../data/pasut/Barat_2_tidara_PT_-6.276_105.161_2026-11-01_series.csv}
+    # Stasiun Bangka (BNGK), dipakai untuk batas barat (Selat Bangka) dan ujung barat batas utara
+    - {lon: 105.0561, lat: -2.2298, file: ../data/pasut/Barat_1_tidara_BNGK_2026-11-01_series.csv}
+
+# Angin: ERA5 single levels (u10, v10, msl) dalam NetCDF.
+# Alternatif satu titik:
+#   wind: {type: point, file: ../data/angin/stasiun.csv, columns: [1, 2], kind: speed_direction}
+wind:
+  type: era5
+  # Unduhan CDS (Data/ERA5_November2026.zip) diekstrak ke Data/era5/; satu berkas per variabel
+  file:
+    - ../Data/era5/10m_u_component_of_wind_stream-oper_daily-mean.nc
+    - ../Data/era5/10m_v_component_of_wind_0_daily-mean.nc
+  pressure: null   # berkas ini hanya punya tekanan permukaan (sp), bukan msl

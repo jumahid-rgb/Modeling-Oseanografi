@@ -1,4 +1,4 @@
-"""Membaca grid batimetri NetCDF dan memindahkannya ke grid model.
+"""Membaca grid batimetri (NetCDF atau GeoTIFF) dan memindahkannya ke grid model.
 
 Bila data sumber jauh lebih rapat dari grid model (misalnya GEBCO 15 detik busur ke grid
 1/30 derajat), nilai tiap sel model adalah rata-rata semua titik sumber di dalam sel itu.
@@ -25,22 +25,47 @@ def _find_coord(da: xr.DataArray, names: tuple[str, ...]) -> str:
     raise ValueError(f"Koordinat tidak ditemukan; dimensi yang ada: {list(da.dims)}, dicari salah satu dari {names}")
 
 
-def load_elevation(path: str | Path, variable: str, positive: str, grid: Grid) -> np.ndarray:
-    """Kembalikan kedalaman (m, positif ke bawah; daratan bernilai negatif) di setiap sel grid.
-
-    Sel tanpa data sumber bernilai NaN.
-    """
+def _open_elevation(path: Path, variable: str) -> xr.DataArray:
+    """Buka berkas batimetri sebagai DataArray (lat, lon) yang terurut naik."""
+    if path.suffix.lower() in (".tif", ".tiff"):
+        return _open_geotiff(path)
     with xr.open_dataset(path) as ds:
         if variable not in ds:
             raise KeyError(f"Variabel '{variable}' tidak ada di {path}; tersedia: {list(ds.data_vars)}")
         da = ds[variable]
         lon_name, lat_name = _find_coord(da, _LON_NAMES), _find_coord(da, _LAT_NAMES)
-        da = da.rename({lon_name: "lon", lat_name: "lat"}).transpose("lat", "lon").sortby("lat").sortby("lon")
+        return da.rename({lon_name: "lon", lat_name: "lat"}).transpose("lat", "lon").sortby("lat").sortby("lon")
 
-        src_res = float(np.median(np.abs(np.diff(da["lon"].values))))
-        w, s, e, n = grid.bounds
-        pad = 2 * max(grid.resolution, src_res)  # cukup lebar agar interpolasi di tepi punya tetangga
-        da = da.sel(lon=slice(w - pad, e + pad), lat=slice(s - pad, n + pad)).load()
+
+def _open_geotiff(path: Path) -> xr.DataArray:
+    """GeoTIFF satu band dalam derajat lintang-bujur (misalnya unduhan GEBCO format GeoTIFF)."""
+    try:
+        import rasterio
+    except ImportError as exc:  # pragma: no cover - bergantung pada lingkungan
+        raise ImportError("Membaca GeoTIFF butuh paket rasterio: pip install 'oseanid[tif]'") from exc
+    with rasterio.open(path) as src:
+        if src.crs is not None and not src.crs.is_geographic:
+            raise ValueError(f"{path} memakai CRS terproyeksi ({src.crs}); ubah dulu ke EPSG:4326")
+        if src.transform.b != 0 or src.transform.d != 0:
+            raise ValueError(f"{path} berotasi; tidak didukung")
+        values = src.read(1, masked=True).astype("float64").filled(np.nan)
+        t = src.transform
+        lon = t.c + t.a * (np.arange(src.width) + 0.5)
+        lat = t.f + t.e * (np.arange(src.height) + 0.5)
+    da = xr.DataArray(values, coords={"lat": lat, "lon": lon}, dims=("lat", "lon"))
+    return da.sortby("lat").sortby("lon")
+
+
+def load_elevation(path: str | Path, variable: str, positive: str, grid: Grid) -> np.ndarray:
+    """Kembalikan kedalaman (m, positif ke bawah; daratan bernilai negatif) di setiap sel grid.
+
+    Sel tanpa data sumber bernilai NaN.
+    """
+    da = _open_elevation(Path(path), variable)
+    src_res = float(np.median(np.abs(np.diff(da["lon"].values))))
+    w, s, e, n = grid.bounds
+    pad = 2 * max(grid.resolution, src_res)  # cukup lebar agar interpolasi di tepi punya tetangga
+    da = da.sel(lon=slice(w - pad, e + pad), lat=slice(s - pad, n + pad)).load()
 
     if da.sizes["lon"] < 2 or da.sizes["lat"] < 2:
         raise ValueError("Data batimetri tidak mencakup domain model")

@@ -59,7 +59,10 @@ class DomainConfig(_Strict):
 
 
 class BathymetryConfig(_Strict):
-    """Grid batimetri NetCDF (misalnya GEBCO atau BATNAS yang sudah diubah ke NetCDF)."""
+    """Grid batimetri NetCDF atau GeoTIFF (misalnya GEBCO atau BATNAS).
+
+    Untuk GeoTIFF, ``variable`` diabaikan dan band pertama yang dipakai.
+    """
 
     file: Path
     variable: str = Field(default="elevation", description="Nama variabel ketinggian/kedalaman")
@@ -84,7 +87,57 @@ class HydroConfig(_Strict):
     dt: float | None = Field(default=None, gt=0, description="Langkah waktu (s); kosong = otomatis dari CFL")
     cfl: float = Field(default=0.7, gt=0, le=1.0, description="Faktor keamanan bila dt otomatis")
     drag_coefficient: float = Field(default=0.0025, ge=0, description="Koefisien gesekan dasar kuadratik")
-    boundary_type: Literal["flather", "clamped"] = "flather"
+    boundary_type: Literal["flather", "clamped"] = Field(
+        default="clamped",
+        description=(
+            "'clamped' memaksakan elevasi pasut di sel batas (disarankan bila hanya elevasi yang diketahui); "
+            "'flather' meloloskan gelombang keluar tetapi meredam pasut bila kecepatan luar tidak diketahui"
+        ),
+    )
+    ramp_hours: float = Field(default=24.0, ge=0, description="Lama forcing dinaikkan perlahan dari nol (jam)")
+
+
+class TidePointConfig(_Strict):
+    lon: float
+    lat: float
+    file: Path
+
+
+class TideConfig(_Strict):
+    """Elevasi pasut di batas terbuka dari deret waktu titik (CSV), misalnya unduhan Tidara."""
+
+    type: Literal["points"] = "points"
+    points: list[TidePointConfig] = Field(min_length=1)
+    time_column: str | int = 0
+    value_column: str | int = 1
+    timezone: str = Field(default="UTC", description="Zona waktu kolom waktu bila tidak tercantum, mis. Asia/Jakarta")
+    demean: bool = Field(default=True, description="Kurangi rata-rata deret (datum LAT ke MSL)")
+    scale: float = Field(default=1.0, gt=0, description="Pengali satuan, mis. 0.01 untuk cm")
+
+
+class Era5WindConfig(_Strict):
+    """Angin 10 m dan tekanan permukaan laut ERA5 (NetCDF).
+
+    ``file`` boleh satu berkas atau daftar berkas (misalnya unduhan CDS yang memisahkan
+    u10, v10, dan tekanan ke berkas berbeda); semuanya digabung menurut nama variabel.
+    """
+
+    type: Literal["era5"]
+    file: Path | list[Path]
+    u: str = "u10"
+    v: str = "v10"
+    pressure: str | None = "msl"
+
+
+class PointWindConfig(_Strict):
+    """Angin satu titik (CSV), diberlakukan seragam di seluruh domain."""
+
+    type: Literal["point"]
+    file: Path
+    time_column: str | int = 0
+    columns: tuple[str | int, str | int] = (1, 2)
+    kind: Literal["speed_direction", "uv"] = "speed_direction"
+    timezone: str = "UTC"
 
 
 class ModelConfig(_Strict):
@@ -96,6 +149,8 @@ class ModelConfig(_Strict):
     domain: DomainConfig
     bathymetry: BathymetryConfig
     hydro: HydroConfig | None = None
+    tide: TideConfig | None = None
+    wind: Era5WindConfig | PointWindConfig | None = Field(default=None, discriminator="type")
 
     def resolve_paths(self, base: Path) -> "ModelConfig":
         """Kembalikan salinan dengan semua jalur relatif dijadikan absolut terhadap ``base``."""
@@ -103,8 +158,18 @@ class ModelConfig(_Strict):
         def fix(p: Path) -> Path:
             return p if p.is_absolute() else (base / p).resolve()
 
+        update = {}
+        if self.tide is not None:
+            pts = [pt.model_copy(update={"file": fix(pt.file)}) for pt in self.tide.points]
+            update["tide"] = self.tide.model_copy(update={"points": pts})
+        if self.wind is not None:
+            f = self.wind.file
+            update["wind"] = self.wind.model_copy(
+                update={"file": [fix(p) for p in f] if isinstance(f, list) else fix(f)}
+            )
         return self.model_copy(
             update={
+                **update,
                 "output_dir": fix(self.output_dir),
                 "location": self.location.model_copy(update={"land": fix(self.location.land)}),
                 "bathymetry": self.bathymetry.model_copy(update={"file": fix(self.bathymetry.file)}),
