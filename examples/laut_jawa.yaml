@@ -33,4 +33,32 @@ hydro:
   # dt otomatis dari kriteria CFL (sekitar 20 detik karena perairan dalam di sisi timur)
   cfl: 0.7
   drag_coefficient: 0.0025
-  boundary_type: flather
+  # clamped: elevasi pasut dipaksakan di sel batas (cocok untuk data elevasi saja, misalnya Tidara)
+  boundary_type: clamped
+  ramp_hours: 24
+
+# Pasut: CSV "series" yang diunduh dari situs prediksi pasut (misalnya Tidara) di titik-titik
+# dekat batas terbuka. Waktu UTC, interval 10-30 menit, mencakup seluruh periode simulasi.
+# Koordinat di bawah hanya contoh; sesuaikan dengan titik yang diunduh.
+tide:
+  type: points
+  time_column: 0
+  value_column: 1
+  timezone: UTC
+  demean: true          # tinggi relatif LAT diubah menjadi relatif muka laut rata-rata
+  points:
+    - {lon: 106.5, lat: -2.1, file: ../data/pasut/utara_1065.csv}
+    - {lon: 108.5, lat: -2.1, file: ../data/pasut/utara_1085.csv}
+    - {lon: 110.5, lat: -2.1, file: ../data/pasut/utara_1105.csv}
+    - {lon: 117.4, lat: -4.0, file: ../data/pasut/timur_040.csv}
+    - {lon: 117.4, lat: -6.0, file: ../data/pasut/timur_060.csv}
+    - {lon: 117.4, lat: -7.8, file: ../data/pasut/timur_078.csv}
+    - {lon: 105.1, lat: -5.0, file: ../data/pasut/barat_050.csv}
+    - {lon: 105.1, lat: -6.2, file: ../data/pasut/barat_062.csv}
+
+# Angin: ERA5 single levels (u10, v10, msl) dalam NetCDF.
+# Alternatif satu titik:
+#   wind: {type: point, file: ../data/angin/stasiun.csv, columns: [1, 2], kind: speed_direction}
+wind:
+  type: era5
+  file: ../data/era5/era5_jawa_2025-01.nc

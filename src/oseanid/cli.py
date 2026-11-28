@@ -61,9 +61,10 @@ def run(
 ) -> None:
     """Bangun domain lalu jalankan solver arus 2D; hasil disimpan ke output_dir/hydro.nc.
 
-    Forcing pasut dan angin belum tersedia di versi ini, sehingga tanpa kondisi awal model akan diam.
+    Pasut (bagian ``tide``) dan angin (bagian ``wind``) bersifat opsional; tanpa keduanya model diam.
     """
     from .domain import build_domain
+    from .forcing import Era5Wind, point_wind, tide_boundary, tide_points_from_csv
     from .hydro import HydroGrid, Simulation
 
     cfg = load_config(config)
@@ -74,8 +75,31 @@ def run(
     grid = HydroGrid.from_domain(ds)
     dt = hc.dt or grid.max_stable_dt(cfl=hc.cfl)
     typer.echo(f"Domain {rep.shape[1]} x {rep.shape[0]} sel, dt = {dt:.1f} s")
-    typer.echo("Catatan: forcing pasut dan angin belum tersedia (direncanakan di PR berikutnya).")
-    sim = Simulation(grid, dt=dt, drag_coefficient=hc.drag_coefficient, boundary_type=hc.boundary_type)
+    ramp = hc.ramp_hours * 3600
+
+    boundary = None
+    if cfg.tide is not None:
+        tc = cfg.tide
+        pts = tide_points_from_csv(
+            [(p.lon, p.lat, p.file) for p in tc.points], hc.start,
+            tc.time_column, tc.value_column, tc.timezone, tc.demean, tc.scale,
+        )
+        boundary = tide_boundary(grid, pts, ramp_seconds=ramp)
+        typer.echo(f"Pasut: {len(pts)} titik di batas terbuka")
+    elif rep.n_open_boundary:
+        typer.echo("Peringatan: ada batas terbuka tetapi tidak ada data pasut; elevasi luar = 0")
+
+    atmos = None
+    w = cfg.wind
+    if w is not None and w.type == "era5":
+        atmos = Era5Wind(w.file, grid, hc.start, w.u, w.v, w.pressure, ramp_seconds=ramp)
+        typer.echo("Angin: ERA5 NetCDF")
+    elif w is not None:
+        atmos = point_wind(w.file, grid, hc.start, w.time_column, w.columns, w.kind, w.timezone, ramp_seconds=ramp)
+        typer.echo("Angin: satu titik, seragam di seluruh domain")
+
+    sim = Simulation(grid, dt=dt, drag_coefficient=hc.drag_coefficient, boundary_type=hc.boundary_type,
+                     boundary=boundary, atmosphere=atmos)
     out_ds = sim.run(hc.duration_hours * 3600, hc.output_interval_minutes * 60, start=hc.start)
     out = cfg.output_dir / "hydro.nc"
     out.parent.mkdir(parents=True, exist_ok=True)
