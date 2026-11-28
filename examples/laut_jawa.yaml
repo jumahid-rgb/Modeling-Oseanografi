@@ -32,7 +32,7 @@ bathymetry:
   dry_threshold: 0.0
 
 hydro:
-  start: 2026-11-28T00:00:00   # harus berada dalam rentang waktu CSV pasut dan data angin
+  start: 2026-11-01T00:00:00   # harus berada dalam rentang waktu CSV pasut dan data angin
   duration_hours: 336          # 14 hari (unduhan Tidara contoh mencakup 15 hari)
   output_interval_minutes: 60
   # dt otomatis dari kriteria CFL (sekitar 20 detik karena perairan dalam di sisi timur)
@@ -51,15 +51,14 @@ tide:
   value_column: height_m_above_LAT
   timezone: UTC
   demean: true          # tinggi relatif LAT diubah menjadi relatif muka laut rata-rata
-  points:
-    - {lon: 106.5, lat: -2.1, file: ../data/pasut/utara_1065.csv}
-    - {lon: 108.5, lat: -2.1, file: ../data/pasut/utara_1085.csv}
-    - {lon: 110.5, lat: -2.1, file: ../data/pasut/utara_1105.csv}
-    - {lon: 117.4, lat: -4.0, file: ../data/pasut/timur_040.csv}
-    - {lon: 117.4, lat: -6.0, file: ../data/pasut/timur_060.csv}
-    - {lon: 117.4, lat: -7.8, file: ../data/pasut/timur_078.csv}
-    - {lon: 105.1, lat: -5.0, file: ../data/pasut/barat_050.csv}
-    - {lon: 105.1, lat: -6.2, file: ../data/pasut/barat_062.csv}
+  points:               # titik unduhan Tidara (1 Nov - 16 Nov 2026, per jam)
+    - {lon: 108.461, lat: -1.978, file: ../data/pasut/Utara_2_tidara_PT_-1.978_108.461_2026-11-01_series.csv}
+    - {lon: 117.384, lat: -2.012, file: ../data/pasut/Utara_3_tidara_PT_-2.012_117.384_2026-11-01_series.csv}
+    - {lon: 117.990, lat: -3.240, file: ../data/pasut/Timur_3_tidara_PT_-3.240_117.990_2026-11-01_series.csv}
+    - {lon: 117.999, lat: -5.105, file: ../data/pasut/Timur_2_tidara_PT_-5.105_117.999_2026-11-01_series.csv}
+    - {lon: 117.999, lat: -7.266, file: ../data/pasut/Timur_1_tidara_PT_-7.266_117.999_2026-11-01_series.csv}
+    - {lon: 105.161, lat: -6.276, file: ../data/pasut/Barat_2_tidara_PT_-6.276_105.161_2026-11-01_series.csv}
+    # Stasiun Bangka (BNGK) belum dipakai karena koordinatnya belum diketahui.
 
 # Angin: ERA5 single levels (u10, v10, msl) dalam NetCDF.
 # Alternatif satu titik:
