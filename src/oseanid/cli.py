@@ -55,5 +55,33 @@ def domain(
     typer.echo(f"Disimpan ke {out}")
 
 
+@app.command()
+def run(
+    config: Path = typer.Argument(..., exists=True, dir_okay=False, help="Berkas konfigurasi YAML"),
+) -> None:
+    """Bangun domain lalu jalankan solver arus 2D; hasil disimpan ke output_dir/hydro.nc.
+
+    Forcing pasut dan angin belum tersedia di versi ini, sehingga tanpa kondisi awal model akan diam.
+    """
+    from .domain import build_domain
+    from .hydro import HydroGrid, Simulation
+
+    cfg = load_config(config)
+    if cfg.hydro is None:
+        raise typer.BadParameter("Konfigurasi tidak punya bagian 'hydro'", param_hint="config")
+    hc = cfg.hydro
+    ds, rep = build_domain(cfg)
+    grid = HydroGrid.from_domain(ds)
+    dt = hc.dt or grid.max_stable_dt(cfl=hc.cfl)
+    typer.echo(f"Domain {rep.shape[1]} x {rep.shape[0]} sel, dt = {dt:.1f} s")
+    typer.echo("Catatan: forcing pasut dan angin belum tersedia (direncanakan di PR berikutnya).")
+    sim = Simulation(grid, dt=dt, drag_coefficient=hc.drag_coefficient, boundary_type=hc.boundary_type)
+    out_ds = sim.run(hc.duration_hours * 3600, hc.output_interval_minutes * 60, start=hc.start)
+    out = cfg.output_dir / "hydro.nc"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out_ds.to_netcdf(out)
+    typer.echo(f"Disimpan ke {out}")
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()
