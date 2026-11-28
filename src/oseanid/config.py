@@ -95,6 +95,9 @@ class HydroConfig(_Strict):
         ),
     )
     ramp_hours: float = Field(default=24.0, ge=0, description="Lama forcing dinaikkan perlahan dari nol (jam)")
+    viscosity: float = Field(
+        default=0.0, ge=0, description="Viskositas horizontal (m2/s); disarankan > 0 untuk grid halus atau nested"
+    )
 
 
 class TidePointConfig(_Strict):
@@ -140,6 +143,67 @@ class PointWindConfig(_Strict):
     timezone: str = "UTC"
 
 
+class TssSourceConfig(_Strict):
+    """Buangan titik TSS, misalnya buangan serbuk bor dan lumpur pemboran."""
+
+    name: str = "sumber"
+    lon: float
+    lat: float
+    start: datetime = Field(description="Awal buangan (UTC)")
+    end: datetime = Field(description="Akhir buangan (UTC)")
+    flow: float = Field(gt=0, description="Debit buangan (m3/s)")
+    concentration: float = Field(gt=0, description="Konsentrasi TSS buangan (mg/L)")
+
+    @model_validator(mode="after")
+    def _check_times(self) -> "TssSourceConfig":
+        if self.end <= self.start:
+            raise ValueError("end harus setelah start")
+        return self
+
+
+class TssFractionConfig(_Strict):
+    """Satu fraksi butir dalam buangan, misalnya cuttings, bentonit, atau barit."""
+
+    name: str
+    fraction: float = Field(gt=0, le=1, description="Bagian massa dari konsentrasi buangan (0-1)")
+    settling_velocity: float = Field(ge=0, description="Kecepatan endap (m/s)")
+
+
+class TssConfig(_Strict):
+    """Sebaran TSS tambahan akibat buangan (adveksi-difusi, pengendapan, resuspensi)."""
+
+    sources: list[TssSourceConfig] = Field(min_length=1)
+    fractions: list[TssFractionConfig] | None = Field(
+        default=None, description="Fraksi butir; kosong = satu fraksi dengan settling_velocity"
+    )
+    settling_velocity: float = Field(default=5e-4, ge=0, description="Kecepatan endap (m/s)")
+    critical_erosion_stress: float = Field(default=0.2, gt=0, description="Tegangan geser kritis erosi (Pa)")
+    critical_deposition_stress: float | None = Field(
+        default=None, gt=0, description="Tegangan geser kritis pengendapan Krone (Pa); kosong = mengendap terus"
+    )
+    erosion_rate: float = Field(default=1e-4, ge=0, description="Konstanta erosi Partheniades (kg m-2 s-1)")
+    diffusivity: float = Field(default=10.0, ge=0, description="Koefisien difusi horizontal (m2/s)")
+    transport_dt: float = Field(default=300.0, gt=0, description="Langkah waktu transport (s)")
+    output_interval_minutes: float = Field(default=60.0, gt=0)
+    stop_below: float | None = Field(
+        default=None, gt=0,
+        description="Hentikan bila TSS maksimum < nilai ini (mg/L) setelah semua buangan selesai",
+    )
+
+    @model_validator(mode="after")
+    def _check_fractions(self) -> "TssConfig":
+        if self.fractions is not None and abs(sum(f.fraction for f in self.fractions) - 1.0) > 1e-6:
+            raise ValueError("Jumlah 'fraction' pada tss.fractions harus 1")
+        return self
+
+
+class NestConfig(_Strict):
+    """Nesting satu arah: batas dan keadaan awal diambil dari keluaran model induk (hydro.nc)."""
+
+    parent: Path = Field(description="Berkas hydro.nc model induk")
+    initialize: bool = Field(default=True, description="Ambil elevasi dan arus awal dari induk")
+
+
 class ModelConfig(_Strict):
     """Konfigurasi lengkap satu kasus model."""
 
@@ -151,6 +215,14 @@ class ModelConfig(_Strict):
     hydro: HydroConfig | None = None
     tide: TideConfig | None = None
     wind: Era5WindConfig | PointWindConfig | None = Field(default=None, discriminator="type")
+    tss: TssConfig | None = None
+    nest: NestConfig | None = None
+
+    @model_validator(mode="after")
+    def _check_forcing(self) -> "ModelConfig":
+        if self.nest is not None and self.tide is not None:
+            raise ValueError("Pakai salah satu: 'nest' (batas dari model induk) atau 'tide'")
+        return self
 
     def resolve_paths(self, base: Path) -> "ModelConfig":
         """Kembalikan salinan dengan semua jalur relatif dijadikan absolut terhadap ``base``."""
@@ -167,6 +239,8 @@ class ModelConfig(_Strict):
             update["wind"] = self.wind.model_copy(
                 update={"file": [fix(p) for p in f] if isinstance(f, list) else fix(f)}
             )
+        if self.nest is not None:
+            update["nest"] = self.nest.model_copy(update={"parent": fix(self.nest.parent)})
         return self.model_copy(
             update={
                 **update,
