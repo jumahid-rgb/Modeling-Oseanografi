@@ -14,10 +14,9 @@ domain:
   south: -8.5
   north: -2.0
   resolution: 0.0333333333   # 1/30 derajat, sekitar 3,7 km
-  # Laut terbuka: Selat Karimata (utara), Laut Bali dan Selat Makassar (timur).
-  # Sisi barat memotong Selat Sunda dan Selat Bangka; sisi selatan memotong Samudra Hindia
-  # di selatan Jawa. Batas persis masih perlu diputuskan.
-  open_boundaries: [north, east, west, south]
+  # Laut terbuka: Selat Karimata (utara), Laut Bali dan Selat Makassar (timur),
+  # Selat Sunda dan Selat Bangka (barat). Sisi selatan ditutup (keputusan 28 Nov 2026).
+  open_boundaries: [north, east, west]
 
 bathymetry:
   # GEBCO grid (ketinggian, negatif di laut) dipotong ke kawasan Indonesia
