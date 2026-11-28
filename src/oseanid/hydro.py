@@ -12,7 +12,8 @@ Gesekan dasar kuadratik dihitung semi-implisit.
 
 Penyederhanaan v0.1 (didokumentasikan agar jelas batasannya):
 
-* Suku adveksi momentum dan viskositas horizontal belum dimasukkan.
+* Suku adveksi momentum belum dimasukkan. Viskositas horizontal Laplacian bersifat opsional
+  (``viscosity``) dan disarankan untuk grid halus agar derau skala grid teredam.
 * Belum ada pembasahan dan pengeringan; kedalaman total dibatasi minimal ``MIN_TOTAL_DEPTH``.
 * Dinding pantai adalah batas tertutup (kecepatan normal nol).
 """
@@ -126,7 +127,7 @@ class HydroGrid:
 @numba.njit(cache=True, parallel=True)
 def _step(
     eta, u, v, h, sea, obc, umask, vmask, dxc, dxv, dy, fu, fv,
-    taux, tauy, pa, eta_ext, un_ext, dt, cd, clamped,
+    taux, tauy, pa, eta_ext, un_ext, dt, cd, clamped, ah,
 ):  # pragma: no cover - dikompilasi Numba; diuji lewat Simulation
     ny, nx = eta.shape
     g = 9.81
@@ -202,7 +203,15 @@ def _step(
             grad -= (pa[j, i] - pa[j, i - 1]) / (rho * dxc[j])
             wind = 0.5 * (taux[j, i - 1] + taux[j, i]) / (rho * d)
             speed = np.sqrt(u[j, i] ** 2 + vu**2)
-            rhs = u[j, i] + dt * (grad + fu[j] * vu + wind)
+            visc = 0.0
+            if ah > 0.0:
+                uc0 = u[j, i]
+                ue = u[j, i + 1] if umask[j, i + 1] else uc0
+                uw = u[j, i - 1] if umask[j, i - 1] else uc0
+                un = u[j + 1, i] if j + 1 < ny and umask[j + 1, i] else uc0
+                us = u[j - 1, i] if j > 0 and umask[j - 1, i] else uc0
+                visc = ah * ((ue - 2 * uc0 + uw) / dxc[j] ** 2 + (un - 2 * uc0 + us) / dy**2)
+            rhs = u[j, i] + dt * (grad + fu[j] * vu + wind + visc)
             u_new[j, i] = rhs / (1.0 + dt * cd * speed / d)
 
     # --- Momentum v (dengan eta dan u baru) ---
@@ -229,7 +238,16 @@ def _step(
             grad -= (pa[j, i] - pa[j - 1, i]) / (rho * dy)
             wind = 0.5 * (tauy[j - 1, i] + tauy[j, i]) / (rho * d)
             speed = np.sqrt(v[j, i] ** 2 + uv**2)
-            rhs = v[j, i] + dt * (grad - fv[j] * uv + wind)
+            visc = 0.0
+            if ah > 0.0:
+                vc0 = v[j, i]
+                ve = v[j, i + 1] if i + 1 < nx and vmask[j, i + 1] else vc0
+                vw = v[j, i - 1] if i > 0 and vmask[j, i - 1] else vc0
+                vn = v[j + 1, i] if vmask[j + 1, i] else vc0
+                vs = v[j - 1, i] if vmask[j - 1, i] else vc0
+                dxj = dxv[j]
+                visc = ah * ((ve - 2 * vc0 + vw) / dxj**2 + (vn - 2 * vc0 + vs) / dy**2)
+            rhs = v[j, i] + dt * (grad - fv[j] * uv + wind + visc)
             v_new[j, i] = rhs / (1.0 + dt * cd * speed / d)
 
     return eta_new, u_new, v_new
@@ -255,6 +273,7 @@ class Simulation:
     boundary_type: BoundaryType = "flather"
     boundary: BoundaryFn | None = None
     atmosphere: AtmosFn | None = None
+    viscosity: float = 0.0  # m2/s, viskositas horizontal Laplacian (meredam derau skala grid)
     state: HydroState = field(init=False)
 
     def __post_init__(self) -> None:
@@ -277,7 +296,7 @@ class Simulation:
             s.eta, s.u, s.v, g.h, g.sea, g.obc, g.umask, g.vmask, g.dxc, g.dxv, g.dy, g.fu, g.fv,
             np.asarray(taux, dtype=float), np.asarray(tauy, dtype=float), np.asarray(pa, dtype=float),
             np.asarray(eta_ext, dtype=float), np.asarray(un_ext, dtype=float),
-            float(self.dt), float(self.drag_coefficient), self.boundary_type == "clamped",
+            float(self.dt), float(self.drag_coefficient), self.boundary_type == "clamped", float(self.viscosity),
         )
         s.time = t_new
         if not np.isfinite(s.eta).all():

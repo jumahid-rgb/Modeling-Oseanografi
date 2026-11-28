@@ -95,6 +95,9 @@ class HydroConfig(_Strict):
         ),
     )
     ramp_hours: float = Field(default=24.0, ge=0, description="Lama forcing dinaikkan perlahan dari nol (jam)")
+    viscosity: float = Field(
+        default=0.0, ge=0, description="Viskositas horizontal (m2/s); disarankan > 0 untuk grid halus atau nested"
+    )
 
 
 class TidePointConfig(_Strict):

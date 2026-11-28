@@ -285,7 +285,10 @@ def run_coupled(
             tss_snaps.append(_tss_snapshot(models, sim))
             if log is not None and int(round(sim.state.time)) % 21600 == 0:
                 cmax = float(np.max(sum(m.c for m in models))) * 1e3
-                log(f"  {start + timedelta(seconds=sim.state.time):%Y-%m-%d %H:%M}  TSS maks {cmax:.3g} mg/L")
+                log(
+                    f"  {start + timedelta(seconds=sim.state.time):%Y-%m-%d %H:%M}  TSS maks {cmax:.3g} mg/L, "
+                    f"|eta| maks {float(np.max(np.abs(sim.state.eta))):.2f} m"
+                )
     info["released_kg"] = sum(m.released for m in models)
     info["suspended_kg"] = sum(m.suspended_mass(sim.state.eta) for m in models)
     info["bed_kg"] = sum(float(np.sum(m.bed * m.area)) for m in models)

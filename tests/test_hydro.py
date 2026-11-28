@@ -167,3 +167,20 @@ def test_rotating_basin_stays_stable_and_conserves_mass():
     assert energy(sim.state) <= 1.05 * e0
     # rotasi menahan sebagian anomali (penyesuaian geostrofik), tidak semuanya tersebar
     assert np.max(np.abs(sim.state.eta)) > 0.01
+
+
+def test_viscosity_damps_grid_scale_noise():
+    """Derau kecepatan skala grid harus teredam oleh viskositas horizontal, tanpa mengubah volume."""
+    g = channel(nx=40, ny=6, res=0.001, depth=50.0)
+    rng = np.random.default_rng(0)
+    runs = {}
+    for ah in (0.0, 20.0):
+        sim = Simulation(g, dt=0.5 * g.max_stable_dt(), drag_coefficient=0.0, viscosity=ah)
+        sim.state.v[1:-1, :] = 0.05 * rng.standard_normal(sim.state.v[1:-1, :].shape)
+        sim.state.u[:] = np.where(g.umask, 0.05 * rng.standard_normal(sim.state.u.shape), 0.0)
+        v0 = g.cell_volume(sim.state.eta)
+        for _ in range(200):
+            sim.step()
+        assert np.isclose(g.cell_volume(sim.state.eta), v0, atol=1e-6 * g.dxc.mean() * g.dy)
+        runs[ah] = np.sqrt(np.mean(sim.state.u**2) + np.mean(sim.state.v**2))
+    assert runs[20.0] < 0.5 * runs[0.0]

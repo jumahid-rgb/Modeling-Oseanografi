@@ -62,3 +62,9 @@ Diuji terhadap solusi analitik: periode seiche (galat < 1%), kekekalan massa, ge
 Syarat batas `clamped` (bawaan) memaksakan elevasi pasut di sel batas. Pilihan ini disarankan bila yang diketahui hanya elevasi: pada uji kanal, `flather` tanpa kecepatan luar menghasilkan amplitudo sekitar 16% lebih kecil dari solusi analitik, sedangkan `clamped` hanya berselisih 0,2%. Gantinya, gelombang yang dibangkitkan angin terpantul di batas `clamped`.
 
 Batasan versi ini: belum ada suku adveksi momentum, viskositas horizontal, maupun pembasahan dan pengeringan.
+
+## TSS dan model nested
+
+- `tss` di konfigurasi menjalankan sebaran TSS tambahan dari buangan titik (debit, konsentrasi, waktu), bersama solver arus. Bisa multi-fraksi butir (`fractions`), masing-masing dengan kecepatan endap sendiri; pengendapan `ws*C`, resuspensi Partheniades hanya dari endapan buangan. Keluaran `tss.nc` (mg/L dan massa endapan g/m2). `stop_below` menghentikan run saat TSS maksimum turun di bawah ambang setelah buangan selesai.
+- `nest` mengambil syarat batas (elevasi dan arus normal, batas Flather) dan keadaan awal dari `hydro.nc` model induk. Untuk grid halus isi `hydro.viscosity` (mis. 10 m2/s) agar derau skala grid di dekat batas teredam.
+- Contoh: `examples/laut_jawa_nested_sumur.yaml` (40 x 20 km, grid 100 m, sumur eksplorasi Laut Jawa).

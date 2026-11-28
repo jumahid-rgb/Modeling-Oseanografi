@@ -109,7 +109,7 @@ def run(
         typer.echo("Angin: satu titik, seragam di seluruh domain")
 
     sim = Simulation(grid, dt=dt, drag_coefficient=hc.drag_coefficient, boundary_type=hc.boundary_type,
-                     boundary=boundary, atmosphere=atmos)
+                     boundary=boundary, atmosphere=atmos, viscosity=hc.viscosity)
     if cfg.nest is not None and cfg.nest.initialize:
         from .nesting import initial_state_from_parent
 

@@ -1,0 +1,65 @@
+# Model nested 40 x 20 km, grid 100 m, di sekitar sumur eksplorasi Laut Jawa.
+# Jalankan dulu examples/laut_jawa.yaml (model induk), lalu: oseanid run examples/laut_jawa_nested_sumur.yaml
+# Fraksi buangan dari Jones et al. (2021) Mar. Pollut. Bull. 172:112717; kecepatan endap Stokes dari distribusi ukuran butir.
+# erosion_rate: 0 = endapan tidak tersuspensi kembali; isi > 0 (mis. 1e-4) untuk skenario resuspensi.
+name: laut-jawa-nested-sumur
+output_dir: ../output/nested_sumur
+location:
+  land: ../data/land-polygons/land_polygons.shp
+bathymetry:
+  file: ../Data/gebco_2024_lautjawa.tif
+  min_depth: 5.0
+  positive: up
+domain:
+  west: 110.166444
+  east: 110.526444
+  south: -5.012333
+  north: -4.832333
+  resolution: 0.0009
+  open_boundaries:
+  - north
+  - south
+  - east
+  - west
+hydro:
+  start: '2026-11-02T12:00:00'
+  duration_hours: 323
+  output_interval_minutes: 60
+  boundary_type: flather
+  ramp_hours: 0
+  viscosity: 10.0
+wind:
+  file:
+  - ../Data/era5/10m_u_component_of_wind_stream-oper_daily-mean.nc
+  - ../Data/era5/10m_v_component_of_wind_0_daily-mean.nc
+  pressure: null
+  type: era5
+nest:
+  parent: ../output/laut-jawa/hydro.nc
+tss:
+  sources:
+  - name: sumur eksplorasi
+    lon: 110.43644444444445
+    lat: -4.9223333333333334
+    start: '2026-11-02T17:00:00'
+    end: '2026-11-07T17:00:00'
+    flow: 5.0
+    concentration: 300.0
+  fractions:
+  - name: cuttings fase 1
+    fraction: 0.176
+    settling_velocity: 0.00077
+  - name: cuttings fase 2-4
+    fraction: 0.726
+    settling_velocity: 0.00039
+  - name: barit
+    fraction: 0.034
+    settling_velocity: 0.00062
+  - name: bentonit
+    fraction: 0.064
+    settling_velocity: 1.5e-05
+  diffusivity: 1.0
+  transport_dt: 60
+  output_interval_minutes: 60
+  stop_below: 0.01
+  erosion_rate: 0.0
