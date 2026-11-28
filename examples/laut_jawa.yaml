@@ -1,0 +1,28 @@
+# Kasus Laut Jawa (studi kasus pertama).
+# Jalur relatif dihitung dari folder berkas ini. Data tidak disertakan di repositori;
+# lihat README bagian "Data" untuk cara mengunduhnya ke folder data/.
+name: laut-jawa
+output_dir: ../output/laut-jawa
+
+location:
+  # Poligon daratan, misalnya OSM Land Polygons (WGS84) atau garis pantai BIG versi poligon
+  land: ../data/land-polygons/land_polygons.shp
+
+domain:
+  west: 105.0
+  east: 117.5
+  south: -8.5
+  north: -2.0
+  resolution: 0.0333333333   # 1/30 derajat, sekitar 3,7 km
+  # Laut terbuka: Selat Karimata (utara), Laut Bali dan Selat Makassar (timur).
+  # Sisi barat memotong Selat Sunda dan Selat Bangka; sisi selatan memotong Samudra Hindia
+  # di selatan Jawa. Batas persis masih perlu diputuskan.
+  open_boundaries: [north, east, west, south]
+
+bathymetry:
+  # GEBCO grid (ketinggian, negatif di laut) dipotong ke kawasan Indonesia
+  file: ../data/gebco/gebco_indonesia.nc
+  variable: elevation
+  positive: up
+  min_depth: 5.0
+  dry_threshold: 0.0
