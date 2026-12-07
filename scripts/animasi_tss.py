@@ -25,6 +25,11 @@ from matplotlib.colors import ListedColormap, LogNorm
 WIB = pd.Timedelta(hours=7)
 
 
+def _id(x: float) -> str:
+    """Angka dengan koma desimal (format Indonesia)."""
+    return f"{x:.3g}".replace(".", ",")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir", type=Path, help="Folder keluaran berisi tss.nc, hydro.nc dan domain.nc")
@@ -32,7 +37,7 @@ def main() -> None:
     ap.add_argument("--step-hours", type=float, default=3.0, help="Selang antar-bingkai (jam)")
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--vmin", type=float, default=0.01, help="Batas bawah skala warna dan kontur ambang (mg/L)")
-    ap.add_argument("--vmax", type=float, default=10.0)
+    ap.add_argument("--vmax", type=float, default=100.0)
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
     ap.add_argument("--title", default="TSS tambahan akibat buangan")
     ap.add_argument("--discharge-end", default=None, help="Akhir buangan (UTC, ISO) untuk keterangan judul")
@@ -44,8 +49,10 @@ def main() -> None:
     lon, lat = tss["lon"].values, tss["lat"].values
     land = np.where(dom["mask"].values == 0, 1.0, np.nan)
     times = pd.to_datetime(tss["time"].values)
-    step = pd.Timedelta(hours=args.step_hours)
-    pick = [0] + [i for i in range(1, len(times)) if (times[i] - times[0]) % step == pd.Timedelta(0)]
+    # waktu keluaran bisa meleset beberapa mikrodetik; bulatkan ke menit sebelum memilih bingkai
+    minutes = np.round((times - times[0]) / pd.Timedelta(minutes=1)).astype(int)
+    step_min = int(round(args.step_hours * 60))
+    pick = [i for i in range(len(times)) if minutes[i] % step_min == 0]
     if pick[-1] != len(times) - 1:
         pick.append(len(times) - 1)
     end = pd.Timestamp(args.discharge_end) if args.discharge_end else None
@@ -70,7 +77,7 @@ def main() -> None:
                             colors=["#1f77b4", "#d62728", "#7f0000"], linewidths=1)
             ax.clabel(cs, fmt=lambda x: f"{x:g}".replace(".", ","), fontsize=7)
         qv = ax.quiver(lon[::q], lat[::q], u[::q, ::q], v[::q, ::q], color="0.35", scale=4, width=0.0025)
-        ax.quiverkey(qv, 0.88, -0.1, 0.2, "0,2 m/s", labelpos="E")
+        ax.quiverkey(qv, 0.82, -0.1, 0.2, "0,2 m/s", labelpos="E")
         if args.source:
             ax.plot(*args.source, marker="*", color="red", mec="k", ms=14)
         ax.set_aspect(aspect)
@@ -82,7 +89,7 @@ def main() -> None:
         cmax = float(np.nanmax(c))
         ax.set_title(
             f"{args.title}, {(t + WIB):%d %b %Y %H:%M} WIB{state}\n"
-            f"TSS maksimum {cmax:.3g} mg/L; kontur {args.vmin:g} / 0,1 / 1 mg/L".replace(".", ",", 1),
+            f"TSS maksimum {_id(cmax)} mg/L; kontur {_id(args.vmin)} / 0,1 / 1 mg/L",
             fontsize=10,
         )
         fig.colorbar(pm, ax=ax, extend="max", label="TSS (mg/L)", shrink=0.85)
