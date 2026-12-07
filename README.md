@@ -70,4 +70,5 @@ Batasan versi ini: belum ada suku adveksi momentum, viskositas horizontal, maupu
 - Contoh: `examples/laut_jawa_nested_sumur.yaml` (40 x 20 km, grid 100 m, sumur eksplorasi Laut Jawa).
 - Contoh: `examples/jih_nested.yaml` (13,4 x 11,4 km, grid 50 m) memakai batimetri multibeam JIH 25 m dalam UTM 48S. GeoTIFF terproyeksi diproyeksikan ulang otomatis ke grid model (rata-rata piksel). `bathymetry.land_value: 0` menandai piksel darat; `location.land: null` berarti daratan hanya dari batimetri.
 - Animasi GIF: `python scripts/animasi_tss.py output/jih_nested --step-hours 3 --levels 0.1 1 20 --scale linear --vmax 5 --source 107.968 -6.243` (butuh `matplotlib` dan `imageio`).
+- Peta TSS maksimum: `python scripts/peta_tss_maksimum.py output/jih_nested --source 107.968 -6.243` (nilai tertinggi per sel selama simulasi, skala linier).
 - Area ambang: `python scripts/area_ambang_tss.py output/jih_nested --threshold 20` membuat peta, luas, CSV luas per jam, dan poligon GeoJSON/shapefile (WGS84 dan UTM 48S) area yang pernah melebihi ambang.
