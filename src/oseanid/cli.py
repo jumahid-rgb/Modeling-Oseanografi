@@ -33,6 +33,9 @@ def check(config: Path = typer.Argument(..., exists=True, dir_okay=False, help="
     typer.echo(f"Konfigurasi '{cfg.name}' valid.")
     typer.echo(f"Domain {d.west}..{d.east} BT, {d.south}..{d.north} LU, resolusi {d.resolution:.5f} derajat")
     for label, path in (("Daratan", cfg.location.land), ("Batimetri", cfg.bathymetry.file)):
+        if path is None:
+            typer.echo(f"{label}: tidak dipakai (daratan dari batimetri)")
+            continue
         status = "ada" if path.exists() else "TIDAK DITEMUKAN"
         typer.echo(f"{label}: {path} ({status})")
 

@@ -1,0 +1,64 @@
+# Model nested di area batimetri JIH (multibeam 25 m, UTM 48S, MSL), grid 50 m (~268 x 228 sel).
+# Jalankan dulu examples/laut_jawa.yaml (model induk), lalu: oseanid run examples/jih_nested.yaml
+# Batas domain = kotak lintang-bujur di dalam cakupan GeoTIFF JIH (X 821550-835025, Y 9303600-9315100).
+# Piksel bernilai 0 pada GeoTIFF adalah darat/di luar survei (land_value: 0); garis pantai
+# Natural Earth tidak dipakai karena terlalu kasar untuk grid 50 m.
+# Fraksi buangan dari Jones et al. (2021) Mar. Pollut. Bull. 172:112717 (sama dengan nested sumur).
+name: jih-nested
+output_dir: ../output/jih_nested
+location:
+  land: null
+bathymetry:
+  file: ../Data/batimetri_MBA_25m_UTM48S_MSL.tif
+  positive: up
+  land_value: 0.0
+  min_depth: 2.0      # tanpa pembasahan-pengeringan; tunggang pasut di sini sekitar 1 m
+domain:
+  west: 107.9062
+  east: 108.0266
+  south: -6.2912
+  north: -6.1886
+  resolution: 0.00045   # sekitar 50 m
+  open_boundaries: [north, south, east, west]
+hydro:
+  start: '2026-11-02T12:00:00'
+  duration_hours: 323
+  output_interval_minutes: 60
+  boundary_type: flather
+  ramp_hours: 0
+  viscosity: 5.0
+wind:
+  type: era5
+  file:
+  - ../Data/era5/10m_u_component_of_wind_stream-oper_daily-mean.nc
+  - ../Data/era5/10m_v_component_of_wind_0_daily-mean.nc
+  pressure: null
+nest:
+  parent: ../output/laut-jawa/hydro.nc
+tss:
+  sources:
+  - name: titik buangan JIH
+    lon: 107.96795450555556    # 107 58' 04.63622" BT
+    lat: -6.242840397222222    # 06 14' 34.22543" LS
+    start: '2026-11-02T17:00:00'   # 3 Nov 00:00 WIB
+    end: '2026-11-07T17:00:00'     # 8 Nov 00:00 WIB
+    flow: 5.0
+    concentration: 300.0
+  fractions:
+  - name: cuttings fase 1
+    fraction: 0.176
+    settling_velocity: 0.00077
+  - name: cuttings fase 2-4
+    fraction: 0.726
+    settling_velocity: 0.00039
+  - name: barit
+    fraction: 0.034
+    settling_velocity: 0.00062
+  - name: bentonit
+    fraction: 0.064
+    settling_velocity: 1.5e-05
+  diffusivity: 1.0
+  transport_dt: 30
+  output_interval_minutes: 60
+  stop_below: 0.01
+  erosion_rate: 0.0

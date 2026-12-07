@@ -81,14 +81,16 @@ def build_domain(cfg: ModelConfig) -> tuple[xr.Dataset, DomainReport]:
     d, b = cfg.domain, cfg.bathymetry
     grid = Grid.from_bounds(d.west, d.east, d.south, d.north, d.resolution)
 
-    land = load_land(cfg.location.land, bbox=grid.bounds)
-    is_land = land_mask(land, grid)
+    if cfg.location.land is not None:
+        is_land = land_mask(load_land(cfg.location.land, bbox=grid.bounds), grid)
+    else:
+        is_land = np.zeros(grid.shape, dtype=bool)
     if d.exclude:
         excluded = shapely.union_all([shapely.make_valid(Polygon(p)) for p in d.exclude])
         is_land |= land_mask(excluded, grid)
-    depth = load_elevation(b.file, b.variable, b.positive, grid)
+    depth = load_elevation(b.file, b.variable, b.positive, grid, land_value=b.land_value)
 
-    no_data = ~is_land & ~np.isfinite(depth)
+    no_data = ~is_land & np.isnan(depth)
     if no_data.any():
         warnings.warn(
             f"{int(no_data.sum())} sel di luar daratan tidak punya data batimetri dan dianggap darat; "
