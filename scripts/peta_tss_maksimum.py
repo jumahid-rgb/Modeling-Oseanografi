@@ -35,6 +35,9 @@ def main() -> None:
     ap.add_argument("--vmax", type=float, default=5.0)
     ap.add_argument("--levels", type=float, nargs="+", default=[0.01, 0.1, 1.0, 20.0])
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
+    ap.add_argument("--tif", action="store_true", help="Simpan juga GeoTIFF (WGS84 dan UTM)")
+    ap.add_argument("--utm-epsg", type=int, default=32748)
+    ap.add_argument("--utm-res", type=float, default=50.0, help="Resolusi GeoTIFF UTM (m)")
     ap.add_argument("--title", default="TSS maksimum yang pernah terjadi akibat buangan pemboran")
     args = ap.parse_args()
 
@@ -72,6 +75,40 @@ def main() -> None:
     out = args.out or args.run_dir / "peta_tss_maksimum.png"
     fig.savefig(out, dpi=150, bbox_inches="tight")
     print(f"Disimpan ke {out}")
+    if args.tif:
+        write_geotiffs(cmax, dom["mask"].values.astype(bool), lon, lat, out.with_suffix(""), args.utm_epsg, args.utm_res)
+
+
+def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: float) -> None:
+    """Tulis TSS maksimum (mg/L, float32, nodata -9999 di darat) ke GeoTIFF WGS84 dan UTM."""
+    import rasterio
+    from rasterio.transform import from_origin
+    from rasterio.warp import Resampling, calculate_default_transform, reproject
+
+    nodata = -9999.0
+    res = float(lon[1] - lon[0])
+    data = np.where(sea, np.nan_to_num(values), nodata)[::-1].astype("float32")  # baris pertama = utara
+    transform = from_origin(lon[0] - res / 2, lat[-1] + res / 2, res, res)
+    profile = {"driver": "GTiff", "height": data.shape[0], "width": data.shape[1], "count": 1,
+               "dtype": "float32", "nodata": nodata, "compress": "deflate"}
+    tags = {"units": "mg/L", "description": "TSS maksimum per sel selama simulasi (tambahan akibat buangan)"}
+    wgs = stem.parent / f"{stem.name}_wgs84.tif"
+    with rasterio.open(wgs, "w", crs="EPSG:4326", transform=transform, **profile) as dst:
+        dst.write(data, 1)
+        dst.update_tags(**tags)
+    left, bottom = lon[0] - res / 2, lat[0] - res / 2
+    right, top = lon[-1] + res / 2, lat[-1] + res / 2
+    t_utm, w, h = calculate_default_transform("EPSG:4326", f"EPSG:{utm_epsg}", data.shape[1], data.shape[0],
+                                              left, bottom, right, top, resolution=utm_res)
+    out = np.full((h, w), nodata, dtype="float32")
+    reproject(data, out, src_transform=transform, src_crs="EPSG:4326", src_nodata=nodata,
+              dst_transform=t_utm, dst_crs=f"EPSG:{utm_epsg}", dst_nodata=nodata, resampling=Resampling.nearest)
+    suffix = f"utm{utm_epsg % 100}s" if utm_epsg // 100 == 327 else f"epsg{utm_epsg}"
+    utm = stem.parent / f"{stem.name}_{suffix}.tif"
+    with rasterio.open(utm, "w", crs=f"EPSG:{utm_epsg}", transform=t_utm, **{**profile, "height": h, "width": w}) as dst:
+        dst.write(out, 1)
+        dst.update_tags(**tags)
+    print(f"GeoTIFF: {wgs}, {utm}")
 
 
 if __name__ == "__main__":
