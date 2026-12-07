@@ -1,0 +1,134 @@
+"""Area yang pernah melebihi ambang TSS selama simulasi: peta, luas, dan poligon.
+
+Pemakaian:
+    python scripts/area_ambang_tss.py output/jih_nested --threshold 20 --utm-epsg 32748 \
+        --source 107.968 -6.243 --out-dir output/jih_nested/ambang_20
+
+Keluaran: peta PNG, poligon GeoJSON dan shapefile (WGS84 dan UTM), serta CSV luas per jam.
+Poligon adalah gabungan sel grid yang TSS-nya pernah > ambang pada salah satu keluaran
+(per jam), jadi tepinya mengikuti sel grid model.
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import geopandas as gpd
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import shapely
+import xarray as xr
+from matplotlib.colors import ListedColormap
+
+WIB = pd.Timedelta(hours=7)
+
+
+def _id(x: float, nd: int) -> str:
+    return f"{x:.{nd}f}".replace(".", ",")
+
+
+def _ribuan(x: float) -> str:
+    return f"{x:,.0f}".replace(",", ".")
+
+
+def cells_to_polygon(mask: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> shapely.Geometry:
+    """Gabungkan sel-sel bernilai True menjadi (multi)poligon lintang-bujur."""
+    hx, hy = abs(lon[1] - lon[0]) / 2, abs(lat[1] - lat[0]) / 2
+    jj, ii = np.nonzero(mask)
+    boxes = [shapely.box(lon[i] - hx, lat[j] - hy, lon[i] + hx, lat[j] + hy) for j, i in zip(jj, ii, strict=True)]
+    return shapely.union_all(boxes) if boxes else shapely.Polygon()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dir", type=Path)
+    ap.add_argument("--threshold", type=float, default=20.0, help="Ambang TSS (mg/L)")
+    ap.add_argument("--utm-epsg", type=int, default=32748, help="EPSG UTM untuk menghitung luas")
+    ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
+    ap.add_argument("--out-dir", type=Path, default=None)
+    ap.add_argument("--pad-km", type=float, default=1.0, help="Jarak tepi peta dari area ambang (km)")
+    args = ap.parse_args()
+
+    thr = args.threshold
+    tag = f"{thr:g}".replace(".", "_")
+    out = args.out_dir or args.run_dir / f"ambang_{tag}mgL"
+    out.mkdir(parents=True, exist_ok=True)
+
+    tss = xr.open_dataset(args.run_dir / "tss.nc")
+    dom = xr.open_dataset(args.run_dir / "domain.nc")
+    lon, lat = tss["lon"].values, tss["lat"].values
+    times = pd.to_datetime(tss["time"].values).round("min")
+    over = (tss["tss"] > thr).values
+    cmax = tss["tss"].max("time").values
+    hours = over.sum(axis=0)
+    env = hours > 0
+    if not env.any():
+        print(f"TSS tidak pernah melebihi {thr:g} mg/L")
+        return
+
+    poly = cells_to_polygon(env, lon, lat)
+    gdf = gpd.GeoDataFrame(
+        {"ambang": [thr], "satuan": ["mg/L"], "keterangan": [f"Area yang pernah TSS > {thr:g} mg/L (keluaran per jam)"]},
+        geometry=[poly], crs="EPSG:4326",
+    )
+    gutm = gdf.to_crs(args.utm_epsg)
+    area_m2 = float(gutm.area.iloc[0])
+    gdf["luas_m2"] = gutm["luas_m2"] = area_m2
+    gdf.to_file(out / f"area_tss_gt{tag}mgL_wgs84.geojson", driver="GeoJSON")
+    gdf.to_file(out / f"area_tss_gt{tag}mgL_wgs84.shp")
+    gutm.to_file(out / f"area_tss_gt{tag}mgL_utm.shp")
+
+    # luas per jam
+    cell_area = gpd.GeoSeries([cells_to_polygon(np.ones((1, 1), bool), lon[[i, i + 1]], lat[[j, j + 1]])
+                               for j, i in [(len(lat) // 2, len(lon) // 2)]], crs=4326).to_crs(args.utm_epsg).area.iloc[0]
+    series = pd.DataFrame({"waktu_WIB": times + WIB, "jumlah_sel": over.sum(axis=(1, 2))})
+    series["luas_m2"] = series["jumlah_sel"] * cell_area
+    series.to_csv(out / f"luas_tss_gt{tag}mgL_per_jam.csv", index=False)
+    peak = series.loc[series["luas_m2"].idxmax()]
+    first = series.loc[series["jumlah_sel"] > 0, "waktu_WIB"]
+
+    # peta
+    w, s, e, n = poly.bounds
+    pad_lon = args.pad_km / (111.32 * np.cos(np.deg2rad(lat.mean())))
+    pad_lat = args.pad_km / 110.57
+    fig, ax = plt.subplots(figsize=(8.5, 7.5))
+    ax.set_facecolor("#dfeef7")
+    land = np.where(dom["mask"].values == 0, 1.0, np.nan)
+    pm = ax.pcolormesh(lon, lat, np.where(env, hours, np.nan), cmap="YlOrRd", shading="auto", vmin=0)
+    ax.pcolormesh(lon, lat, land, cmap=ListedColormap(["#c9c2b0"]), shading="auto")
+    ax.contour(lon, lat, cmax, levels=[1.0, thr], colors=["#7b3294", "#e41a1c"], linewidths=[1, 2])
+    gpd.GeoSeries([poly], crs=4326).boundary.plot(ax=ax, color="k", lw=1.5)
+    if args.source:
+        ax.plot(*args.source, marker="*", color="red", mec="k", ms=14, label="titik buangan")
+    ax.set_xlim(w - pad_lon, e + pad_lon)
+    ax.set_ylim(s - pad_lat, n + pad_lat)
+    ax.set_aspect(1 / np.cos(np.deg2rad(lat.mean())))
+    ax.ticklabel_format(useOffset=False)
+    ax.xaxis.set_major_locator(plt.MaxNLocator(5))
+    ax.set_xlabel("Bujur (°BT)")
+    ax.set_ylabel("Lintang (°)")
+    ha = area_m2 / 1e4
+    ax.set_title(
+        f"Area yang pernah TSS > {thr:g} mg/L: {_id(ha, 2)} ha ({_ribuan(area_m2)} m²)\n"
+        f"garis hitam = batas sel; merah = kontur {thr:g} mg/L, ungu = 1 mg/L dari TSS maksimum",
+        fontsize=10,
+    )
+    fig.colorbar(pm, ax=ax, label=f"Lama TSS > {thr:g} mg/L (jam)", shrink=0.8)
+    fig.savefig(out / f"peta_area_tss_gt{tag}mgL.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Luas area yang pernah > {thr:g} mg/L: {area_m2:,.0f} m2 ({ha:.2f} ha), {int(env.sum())} sel")
+    print(f"Batas: {w:.5f}-{e:.5f} BT, {s:.5f}-{n:.5f} LS")
+    print(f"Luas sesaat terbesar: {peak['luas_m2']:,.0f} m2 pada {peak['waktu_WIB']:%d %b %Y %H:%M} WIB")
+    print(f"Pertama/terakhir > ambang: {first.min():%d %b %H:%M} / {first.max():%d %b %H:%M} WIB")
+    print(f"Lama maksimum di satu sel: {int(hours.max())} jam")
+    print(f"Keluaran di {out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -38,6 +38,8 @@ def main() -> None:
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--vmin", type=float, default=0.01, help="Batas bawah skala warna dan kontur ambang (mg/L)")
     ap.add_argument("--vmax", type=float, default=100.0)
+    ap.add_argument("--levels", type=float, nargs="+", default=[0.1, 1.0],
+                    help="Kontur tambahan di atas --vmin (mg/L), mis. 0.1 1 20")
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
     ap.add_argument("--title", default="TSS tambahan akibat buangan")
     ap.add_argument("--discharge-end", default=None, help="Akhir buangan (UTC, ISO) untuk keterangan judul")
@@ -48,7 +50,7 @@ def main() -> None:
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = tss["lon"].values, tss["lat"].values
     land = np.where(dom["mask"].values == 0, 1.0, np.nan)
-    times = pd.to_datetime(tss["time"].values)
+    times = pd.to_datetime(tss["time"].values).round("min")
     # waktu keluaran bisa meleset beberapa mikrodetik; bulatkan ke menit sebelum memilih bingkai
     minutes = np.round((times - times[0]) / pd.Timedelta(minutes=1)).astype(int)
     step_min = int(round(args.step_hours * 60))
@@ -73,9 +75,12 @@ def main() -> None:
                            norm=LogNorm(args.vmin, args.vmax), shading="auto")
         ax.pcolormesh(lon, lat, land, cmap=ListedColormap(["#c9c2b0"]), shading="auto")
         if np.nanmax(c) >= args.vmin:
-            cs = ax.contour(lon, lat, np.nan_to_num(c), levels=[args.vmin, 0.1, 1.0],
-                            colors=["#1f77b4", "#d62728", "#7f0000"], linewidths=1)
-            ax.clabel(cs, fmt=lambda x: f"{x:g}".replace(".", ","), fontsize=7)
+            levels = sorted({args.vmin, *args.levels})
+            palette = ["#1f77b4", "#2ca02c", "#7b3294", "#e41a1c", "#000000"]
+            colors = [palette[min(k, len(palette) - 1)] for k in range(len(levels))]
+            widths = [1.0] * (len(levels) - 1) + [2.0]  # kontur tertinggi ditebalkan
+            cs = ax.contour(lon, lat, np.nan_to_num(c), levels=levels, colors=colors, linewidths=widths)
+            ax.clabel(cs, fmt=_id, fontsize=7)
         qv = ax.quiver(lon[::q], lat[::q], u[::q, ::q], v[::q, ::q], color="0.35", scale=4, width=0.0025)
         ax.quiverkey(qv, 0.82, -0.1, 0.2, "0,2 m/s", labelpos="E")
         if args.source:
@@ -89,7 +94,7 @@ def main() -> None:
         cmax = float(np.nanmax(c))
         ax.set_title(
             f"{args.title}, {(t + WIB):%d %b %Y %H:%M} WIB{state}\n"
-            f"TSS maksimum {_id(cmax)} mg/L; kontur {_id(args.vmin)} / 0,1 / 1 mg/L",
+            f"TSS maksimum {_id(cmax)} mg/L; kontur {' / '.join(_id(x) for x in sorted({args.vmin, *args.levels}))} mg/L",
             fontsize=10,
         )
         fig.colorbar(pm, ax=ax, extend="max", label="TSS (mg/L)", shrink=0.85)
