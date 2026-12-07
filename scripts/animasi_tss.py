@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import xarray as xr
-from matplotlib.colors import ListedColormap, LogNorm
+from matplotlib.colors import ListedColormap, LogNorm, Normalize
 
 WIB = pd.Timedelta(hours=7)
 
@@ -38,8 +38,11 @@ def main() -> None:
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--vmin", type=float, default=0.01, help="Batas bawah skala warna dan kontur ambang (mg/L)")
     ap.add_argument("--vmax", type=float, default=100.0)
+    ap.add_argument("--scale", choices=["log", "linear"], default="log", help="Skala warna TSS")
     ap.add_argument("--levels", type=float, nargs="+", default=[0.1, 1.0],
                     help="Kontur tambahan di atas --vmin (mg/L), mis. 0.1 1 20")
+    ap.add_argument("--depth-contours", type=float, default=0.0,
+                    help="Selang kontur kedalaman berlabel (m); 0 = tidak digambar")
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
     ap.add_argument("--title", default="TSS tambahan akibat buangan")
     ap.add_argument("--discharge-end", default=None, help="Akhir buangan (UTC, ISO) untuk keterangan judul")
@@ -63,6 +66,7 @@ def main() -> None:
     cmap = plt.get_cmap("YlOrBr").copy()
     cmap.set_under((1, 1, 1, 0))
     aspect = 1 / np.cos(np.deg2rad(lat.mean()))
+    norm = LogNorm(args.vmin, args.vmax) if args.scale == "log" else Normalize(0.0, args.vmax)
     frames = []
     for i in pick:
         t = times[i]
@@ -72,8 +76,13 @@ def main() -> None:
         fig, ax = plt.subplots(figsize=(9.5, 7.2))
         ax.set_facecolor("#dfeef7")
         pm = ax.pcolormesh(lon, lat, np.where(c >= args.vmin, c, np.nan), cmap=cmap,
-                           norm=LogNorm(args.vmin, args.vmax), shading="auto")
+                           norm=norm, shading="auto")
         ax.pcolormesh(lon, lat, land, cmap=ListedColormap(["#c9c2b0"]), shading="auto")
+        if args.depth_contours > 0:
+            dep = dom["depth"].values
+            dl = ax.contour(lon, lat, dep, levels=np.arange(args.depth_contours, np.nanmax(dep), args.depth_contours),
+                            colors="#4a6f8a", linewidths=0.5, linestyles="--")
+            ax.clabel(dl, fmt=lambda x: f"{x:g} m", fontsize=7)
         if np.nanmax(c) >= args.vmin:
             levels = sorted({args.vmin, *args.levels})
             palette = ["#1f77b4", "#2ca02c", "#7b3294", "#e41a1c", "#000000"]

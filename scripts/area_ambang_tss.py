@@ -93,14 +93,21 @@ def main() -> None:
     first = series.loc[series["jumlah_sel"] > 0, "waktu_WIB"]
 
     # peta
-    w, s, e, n = poly.bounds
-    pad_lon = args.pad_km / (111.32 * np.cos(np.deg2rad(lat.mean())))
-    pad_lat = args.pad_km / 110.57
     fig, ax = plt.subplots(figsize=(8.5, 7.5))
     ax.set_facecolor("#dfeef7")
     land = np.where(dom["mask"].values == 0, 1.0, np.nan)
     pm = ax.pcolormesh(lon, lat, np.where(env, hours, np.nan), cmap="YlOrRd", shading="auto", vmin=0)
     ax.pcolormesh(lon, lat, land, cmap=ListedColormap(["#c9c2b0"]), shading="auto")
+    # kontur kedalaman hanya di jendela peta agar setiap garis mendapat label
+    w, s, e, n = poly.bounds
+    pad_lon = args.pad_km / (111.32 * np.cos(np.deg2rad(lat.mean())))
+    pad_lat = args.pad_km / 110.57
+    ix = (lon >= w - 2 * pad_lon) & (lon <= e + 2 * pad_lon)
+    iy = (lat >= s - 2 * pad_lat) & (lat <= n + 2 * pad_lat)
+    depth = dom["depth"].values[np.ix_(iy, ix)]
+    step = 0.5 if np.nanmax(depth) - np.nanmin(depth) < 4 else 1.0
+    dl = ax.contour(lon[ix], lat[iy], depth, levels=np.arange(np.floor(np.nanmin(depth)), np.nanmax(depth) + step, step),
+                    colors="#1f4e79", linewidths=0.8, linestyles="--")
     ax.contour(lon, lat, cmax, levels=[1.0, thr], colors=["#7b3294", "#e41a1c"], linewidths=[1, 2])
     gpd.GeoSeries([poly], crs=4326).boundary.plot(ax=ax, color="k", lw=1.5)
     if args.source:
@@ -110,12 +117,30 @@ def main() -> None:
     ax.set_aspect(1 / np.cos(np.deg2rad(lat.mean())))
     ax.ticklabel_format(useOffset=False)
     ax.xaxis.set_major_locator(plt.MaxNLocator(5))
+    # label kedalaman: satu per garis, di titik garis yang paling dekat ke tengah jendela peta
+    x0, x1 = ax.get_xlim()
+    y0, y1 = ax.get_ylim()
+    spots = []
+    for segs in dl.allsegs:
+        best = None
+        for seg in segs:
+            inside = seg[(seg[:, 0] > x0) & (seg[:, 0] < x1) & (seg[:, 1] > y0) & (seg[:, 1] < y1)]
+            if len(inside) < 5:
+                continue
+            k = len(inside) // 2
+            cand = inside[k] if best is None or len(inside) > best[1] else best[0]
+            best = (cand, max(len(inside), best[1] if best else 0))
+        if best is not None:
+            spots.append(tuple(best[0]))
+    if spots:
+        ax.clabel(dl, fmt=lambda x: f"{x:g} m", fontsize=8, inline_spacing=3, manual=spots)
     ax.set_xlabel("Bujur (°BT)")
     ax.set_ylabel("Lintang (°)")
     ha = area_m2 / 1e4
     ax.set_title(
         f"Area yang pernah TSS > {thr:g} mg/L: {_id(ha, 2)} ha ({_ribuan(area_m2)} m²)\n"
-        f"garis hitam = batas sel; merah = kontur {thr:g} mg/L, ungu = 1 mg/L dari TSS maksimum",
+        f"garis hitam = batas sel; merah = kontur {thr:g} mg/L, ungu = 1 mg/L dari TSS maksimum\n"
+        "garis putus-putus biru = kedalaman (m terhadap MSL)",
         fontsize=10,
     )
     fig.colorbar(pm, ax=ax, label=f"Lama TSS > {thr:g} mg/L (jam)", shrink=0.8)
