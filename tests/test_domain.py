@@ -140,3 +140,63 @@ def test_geotiff_matches_netcdf(tmp_path, bathy_nc):
     from_nc = load_elevation(bathy_nc, "elevation", "up", grid)
     from_tif = load_elevation(tif, "elevation", "up", grid)
     assert np.allclose(from_tif, from_nc, atol=1.0)  # beda hanya pembulatan int16
+
+
+def _write_utm_tif(path, values, left, top, res):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+
+    profile = dict(driver="GTiff", height=values.shape[0], width=values.shape[1], count=1, dtype="float32",
+                   crs="EPSG:32748", nodata=-9999.0, transform=from_origin(left, top, res, res))
+    with rasterio.open(path, "w", **profile) as dst:
+        dst.write(values.astype("float32"), 1)
+
+
+def test_projected_geotiff_reprojected_with_land_value(tmp_path):
+    pytest.importorskip("rasterio")
+    from pyproj import Transformer
+
+    # Kotak UTM 48S 10 x 10 km, 25 m: kedalaman -10 m, separuh selatan darat (0)
+    left, top, res, n = 821_000.0, 9_315_000.0, 25.0, 400
+    values = np.full((n, n), -10.0)
+    values[n // 2 :, :] = 0.0
+    tif = tmp_path / "mbes.tif"
+    _write_utm_tif(tif, values, left, top, res)
+
+    to_ll = Transformer.from_crs("EPSG:32748", "EPSG:4326", always_xy=True)
+    lon_w, lat_s = to_ll.transform(left + 1000, top - n * res + 1000)
+    lon_e, lat_n = to_ll.transform(left + n * res - 1000, top - 1000)
+    grid = Grid.from_bounds(lon_w, lon_e, lat_s, lat_n, 0.00045)
+    depth = load_elevation(tif, "elevation", "up", grid, land_value=0.0)
+
+    _, y_mid = Transformer.from_crs("EPSG:4326", "EPSG:32748", always_xy=True).transform(
+        np.full(grid.lat.size, grid.lon.mean()), grid.lat
+    )
+    north = y_mid > top - n * res / 2 + 60
+    south = y_mid < top - n * res / 2 - 60
+    assert np.allclose(depth[north], 10.0)  # laut: rata-rata piksel laut
+    assert np.all(np.isneginf(depth[south]))  # darat: dari land_value, bukan kedalaman 0
+
+
+def test_domain_without_land_file(tmp_path):
+    pytest.importorskip("rasterio")
+    from pyproj import Transformer
+
+    left, top, res, n = 821_000.0, 9_315_000.0, 25.0, 200
+    values = np.full((n, n), -8.0)
+    values[:40, :40] = 0.0  # pulau kecil di sudut barat laut
+    tif = tmp_path / "mbes.tif"
+    _write_utm_tif(tif, values, left, top, res)
+    to_ll = Transformer.from_crs("EPSG:32748", "EPSG:4326", always_xy=True)
+    lon_w, lat_s = to_ll.transform(left + 200, top - n * res + 200)
+    lon_e, lat_n = to_ll.transform(left + n * res - 200, top - 200)
+    cfg_file = tmp_path / "jih.yaml"
+    cfg_file.write_text(
+        f"name: jih\noutput_dir: out\nlocation:\n  land: null\n"
+        f"bathymetry: {{file: mbes.tif, positive: up, land_value: 0.0, min_depth: 2.0}}\n"
+        f"domain: {{west: {lon_w}, east: {lon_e}, south: {lat_s}, north: {lat_n}, resolution: 0.00045,"
+        f" open_boundaries: [north, south, east, west]}}\n"
+    )
+    ds, rep = build_domain(load_config(cfg_file))
+    assert rep.n_land > 0 and rep.n_sea > rep.n_land
+    assert np.nanmin(ds["depth"].values) == pytest.approx(8.0)

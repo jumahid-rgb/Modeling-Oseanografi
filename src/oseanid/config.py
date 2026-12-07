@@ -23,7 +23,10 @@ class _Strict(BaseModel):
 class LocationConfig(_Strict):
     """Masukan lokasi: shapefile (atau GeoPackage) daratan atau garis pantai."""
 
-    land: Path = Field(description="Berkas vektor poligon daratan atau garis pantai tertutup")
+    land: Path | None = Field(
+        default=None,
+        description="Berkas vektor poligon daratan atau garis pantai tertutup; kosong = daratan hanya dari batimetri",
+    )
 
 
 class DomainConfig(_Strict):
@@ -75,6 +78,14 @@ class BathymetryConfig(_Strict):
         default=0.0,
         ge=0,
         description="Sel dengan kedalaman <= nilai ini dianggap darat walau tidak tertutup poligon (m)",
+    )
+    land_value: float | None = Field(
+        default=None,
+        description=(
+            "Nilai piksel sumber yang berarti darat/di luar survei (mis. 0 pada batimetri multibeam). "
+            "Sel model menjadi darat bila setengah atau lebih pikselnya bernilai ini; "
+            "kedalaman sel laut dirata-rata dari piksel laut saja"
+        ),
     )
 
 
@@ -209,7 +220,7 @@ class ModelConfig(_Strict):
 
     name: str
     output_dir: Path = Path("output")
-    location: LocationConfig
+    location: LocationConfig = Field(default_factory=LocationConfig)
     domain: DomainConfig
     bathymetry: BathymetryConfig
     hydro: HydroConfig | None = None
@@ -245,7 +256,9 @@ class ModelConfig(_Strict):
             update={
                 **update,
                 "output_dir": fix(self.output_dir),
-                "location": self.location.model_copy(update={"land": fix(self.location.land)}),
+                "location": self.location.model_copy(
+                    update={"land": fix(self.location.land) if self.location.land is not None else None}
+                ),
                 "bathymetry": self.bathymetry.model_copy(update={"file": fix(self.bathymetry.file)}),
             }
         )
