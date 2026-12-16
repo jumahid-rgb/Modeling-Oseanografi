@@ -62,6 +62,8 @@ def main() -> None:
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--prefix", type=Path, required=True)
     ap.add_argument("--no-gif", action="store_true")
+    ap.add_argument("--blocky", action="store_true", help="Gambar per sel grid (bawaan: halus, interpolasi bilinear)")
+    ap.add_argument("--upsample", type=int, default=4, help="Faktor penghalusan bilinear untuk peta")
     args = ap.parse_args()
 
     d3 = xr.open_dataset(args.run_dir / "tss3d.nc")
@@ -104,17 +106,45 @@ def main() -> None:
     ii = np.clip(np.round((llon - lon[0]) / (lon[1] - lon[0])).astype(int), 0, len(lon) - 1)
     jj = np.clip(np.round((llat - lat[0]) / (lat[1] - lat[0])).astype(int), 0, len(lat) - 1)
     inside = (llon >= lon[0]) & (llon <= lon[-1]) & (llat >= lat[0]) & (llat <= lat[-1])
-    hs = np.where(inside & ~land[jj, ii], h[jj, ii], 0.0)
+    fi = (llon - lon[0]) / (lon[1] - lon[0])
+    fj = (llat - lat[0]) / (lat[1] - lat[0])
+    from scipy.ndimage import map_coordinates
+
+    def along(field2d):
+        """Ambil nilai sepanjang garis penampang (bilinear, atau sel terdekat bila --blocky)."""
+        if args.blocky:
+            return field2d[jj, ii]
+        return map_coordinates(field2d, [fj, fi], order=1, mode="nearest")
+
+    hs = np.where(inside & (along((~land).astype(float)) > 0.5), along(h), 0.0)
     zf = (np.arange(n + 1) / n)[:, None] * hs[None, :] - hs[None, :]  # tepi lapisan (m, negatif ke bawah)
     distf = np.concatenate([dist - 12.5, [dist[-1] + 12.5]])
     zf = np.concatenate([zf, zf[:, -1:]], axis=1)
     xf = np.broadcast_to(distf, zf.shape)
     hmax = float(hs.max()) if hs.max() > 0 else 10.0
 
+    up = max(1, args.upsample)
+    if not args.blocky and up > 1:
+        from scipy.ndimage import zoom
+
+        xu, yu = zoom(x, up, order=1), zoom(y, up, order=1)
+        landu = zoom(land.astype(float), up, order=1)
+    else:
+        xu, yu, landu = x, y, land.astype(float)
+    bounds = levels + [max(levels[-1] * 1e6, 1e9)]
+
+    def smooth(c):
+        c = np.where(land, 0.0, np.nan_to_num(c))
+        return zoom(c, up, order=1) if (not args.blocky and up > 1) else c
+
     def plan(ax, c, title, legend=True):
         ax.set_facecolor(BACKGROUND)
-        ax.pcolormesh(x, y, np.where((c >= levels[0]) & ~land, c, np.nan), cmap=cmap, norm=norm, shading="auto")
-        ax.pcolormesh(x, y, np.where(land, 1.0, np.nan), cmap=ListedColormap([LAND]), shading="auto")
+        if args.blocky:
+            ax.pcolormesh(x, y, np.where((c >= levels[0]) & ~land, c, np.nan), cmap=cmap, norm=norm, shading="auto")
+            ax.pcolormesh(x, y, np.where(land, 1.0, np.nan), cmap=ListedColormap([LAND]), shading="auto")
+        else:
+            ax.contourf(xu, yu, smooth(c), levels=bounds, cmap=cmap, norm=norm)
+            ax.contourf(xu, yu, landu, levels=[0.5, 2.0], colors=[LAND])
         th = np.linspace(0, 2 * np.pi, 361)
         for r in args.circles:
             ax.plot(xs + r * np.cos(th), ys + r * np.sin(th), "k--", lw=0.7)
@@ -139,10 +169,17 @@ def main() -> None:
                       fontsize=7, title_fontsize=7)
 
     def section(ax, c3, title):
-        vals = np.where(inside[None, :] & (hs[None, :] > 0), c3[:, jj, ii], np.nan)
+        vals = np.where(inside[None, :] & (hs[None, :] > 0), np.stack([along(np.nan_to_num(c)) for c in c3]), np.nan)
         ax.set_facecolor(BACKGROUND)
-        ax.pcolormesh(xf, zf, np.where(vals >= levels[0], vals, np.nan), cmap=cmap, norm=norm, shading="flat")
-        ax.fill_between(dist, -hs - 0.0, -hmax * 1.15, color="#8a7f6a", step="mid")
+        if args.blocky:
+            ax.pcolormesh(xf, zf, np.where(vals >= levels[0], vals, np.nan), cmap=cmap, norm=norm, shading="flat")
+        else:
+            v = np.nan_to_num(vals)
+            vv = np.vstack([v[:1], v, v[-1:]])  # nilai di dasar dan permukaan = lapisan terdekat
+            sig = np.concatenate([[0.0], (np.arange(n) + 0.5) / n, [1.0]])
+            zc = sig[:, None] * hs[None, :] - hs[None, :]
+            ax.contourf(np.broadcast_to(dist, zc.shape), zc, vv, levels=bounds, cmap=cmap, norm=norm)
+        ax.fill_between(dist, -hs, -hmax * 1.15, color="#8a7f6a", step=("mid" if args.blocky else None))
         ax.axvline(0, color="k", lw=0.8, ls=":")
         ax.set_xlim(-L, L)
         ax.set_ylim(-hmax * 1.1, 0.5)
