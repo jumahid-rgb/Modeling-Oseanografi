@@ -1,0 +1,56 @@
+# Musim timur, Agustus 2026: sebaran BOD dari buangan JIH, grid 50 m (268 x 228 sel), 15 hari.
+# Buangan terus-menerus 30.000 L/hari (3,47e-4 m3/s) x 30 mg/L = 0,9 kg BOD/hari.
+# Peluruhan orde satu k20 = 0,23/hari, theta = 1,047 (Chapra 1997), suhu = SST ERA5 rata-rata bulan.
+# BOD tanpa pengendapan; BOD latar = 0 (keluaran = BOD tambahan akibat buangan).
+# Jalankan dulu timur_induk.yaml.
+name: bod-jih-timur
+output_dir: ../../output/bod_jih/timur/jih
+location:
+  land: null
+bathymetry:
+  file: ../../Data/batimetri_MBA_25m_UTM48S_MSL.tif
+  positive: up
+  land_value: 0.0
+  min_depth: 2.0
+domain:
+  west: 107.9062
+  east: 108.0266
+  south: -6.2912
+  north: -6.1886
+  resolution: 0.00045
+  open_boundaries:
+  - north
+  - south
+  - east
+  - west
+hydro:
+  start: '2026-08-02T00:00:00'
+  duration_hours: 360
+  output_interval_minutes: 60
+  boundary_type: flather
+  ramp_hours: 0
+  viscosity: 5.0
+wind:
+  type: era5
+  file: ../../Data/era5_bulanan/angin_2026-08.nc
+  pressure: null
+nest:
+  parent: ../../output/bod_jih/timur/induk/hydro.nc
+tss:
+  label: BOD
+  sources:
+  - name: buangan JIH
+    lon: 107.96795450555555
+    lat: -6.242840397222222
+    start: '2026-08-02T00:00:00'
+    end: '2026-08-17T00:00:00'
+    flow: 0.0003472222
+    concentration: 30.0
+  settling_velocity: 0.0
+  erosion_rate: 0.0
+  diffusivity: 1.0
+  transport_dt: 30
+  output_interval_minutes: 60
+  decay_rate: 0.23
+  decay_theta: 1.047
+  water_temperature: 28.6

@@ -144,7 +144,13 @@ def _run_tss(cfg, sim, grid):
         erosion_rate=tc.erosion_rate,
         diffusivity=tc.diffusivity,
         drag_coefficient=hc.drag_coefficient,
+        decay_rate=tc.decay_rate_per_second,
     )
+    if tc.decay_rate > 0:
+        typer.echo(
+            f"Peluruhan {tc.label}: k20 = {tc.decay_rate:.3g}/hari, theta = {tc.decay_theta}, "
+            f"T = {tc.water_temperature:.1f} C -> k = {tc.decay_rate_per_second * 86400:.3g}/hari"
+        )
     if tc.fractions is None:
         tss = [TssModel(grid, params, sources)]
     else:
@@ -162,17 +168,17 @@ def _run_tss(cfg, sim, grid):
         for f in tc.fractions:
             typer.echo(f"  fraksi {f.name}: {f.fraction:.0%}, ws = {f.settling_velocity * 1e3:.3g} mm/s")
     for s, src in zip(tc.sources, sources):
-        typer.echo(f"TSS: sumber '{s.name}' {src.load:.3g} kg/s total dari {s.start:%Y-%m-%d %H:%M} s.d. {s.end:%Y-%m-%d %H:%M}")
+        typer.echo(f"{tc.label}: sumber '{s.name}' {src.load:.3g} kg/s total dari {s.start:%Y-%m-%d %H:%M} s.d. {s.end:%Y-%m-%d %H:%M}")
     hydro_ds, tss_ds, info = run_coupled(
         sim, tss, hc.duration_hours * 3600, tc.output_interval_minutes * 60, hc.start,
         transport_dt=tc.transport_dt, stop_below=tc.stop_below,
-        stop_after=max(src.end for src in sources), log=typer.echo,
+        stop_after=max(src.end for src in sources), log=typer.echo, label=tc.label,
     )
     out = cfg.output_dir / "tss.nc"
     tss_ds.to_netcdf(out)
     typer.echo(
         f"Massa dibuang {info['released_kg'] / 1e3:.1f} t; melayang {info['suspended_kg'] / 1e3:.2f} t; "
-        f"di dasar {info['bed_kg'] / 1e3:.1f} t"
+        f"di dasar {info['bed_kg'] / 1e3:.1f} t; terurai {info['decayed_kg'] / 1e3:.3g} t"
     )
     if tc.stop_below is not None:
         if info["stopped_at"] is None:
