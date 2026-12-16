@@ -99,7 +99,7 @@ def main() -> None:
             lab = f"{r / 1000:g} km" if r >= 1000 else f"{r:g} m"
             ax.text(xs + r * np.cos(np.deg2rad(-60)), ys + r * np.sin(np.deg2rad(-60)), lab, fontsize=8,
                     rotation=30, ha="center", va="center", bbox=dict(fc=BACKGROUND, ec="none", pad=0.5))
-        ax.plot(xs, ys, marker="o", color="k", ms=4)
+        ax.plot(xs, ys, marker="+", color="k", ms=7, mew=1.0)
         ax.set_xlim(x.min(), x.max())
         ax.set_ylim(y.min(), y.max())
         ax.set_aspect("equal")

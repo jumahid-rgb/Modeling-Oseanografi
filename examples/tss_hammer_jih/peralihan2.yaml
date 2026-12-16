@@ -1,5 +1,5 @@
 # Peralihan II, November 2026: TSS dari hammering dan ceceran sedimen di JIH, grid 50 m (268 x 228 sel), 10 hari.
-# Sumber 5 m3/jam x 300 mg/L (1,5 kg/jam) selama 48 jam pertama.
+# Sumber 1 m3/s x 300 mg/L (0,3 kg/s) selama 48 jam pertama (awalnya 5 m3/jam; dinaikkan atas permintaan pengguna).
 # Fraksi butir dari data JIH: lanau 75%, pasir 16%, lempung 9%. Diameter wakil 16 um (lanau),
 # 100 um (pasir halus), 2 um (lempung, tanpa flokulasi); ws dari rumus Soulsby (1997) pada 30 C,
 # air laut 1022 kg/m3: 0,24 / 8,85 / 0,0037 mm/s. Tanpa resuspensi.
@@ -46,7 +46,7 @@ tss:
     lat: -6.242840397222222
     start: '2026-11-02T00:00:00'
     end: '2026-11-04T00:00:00'
-    flow: 0.0013888889
+    flow: 1.0
     concentration: 300.0
   erosion_rate: 0.0
   diffusivity: 1.0
