@@ -38,6 +38,7 @@ def main() -> None:
     ap.add_argument("--tif", action="store_true", help="Simpan juga GeoTIFF (WGS84 dan UTM)")
     ap.add_argument("--utm-epsg", type=int, default=32748)
     ap.add_argument("--utm-res", type=float, default=50.0, help="Resolusi GeoTIFF UTM (m)")
+    ap.add_argument("--param", default="TSS", help="Nama parameter di label dan tag GeoTIFF, mis. BOD")
     ap.add_argument("--title", default="TSS maksimum yang pernah terjadi akibat buangan pemboran")
     args = ap.parse_args()
 
@@ -71,16 +72,17 @@ def main() -> None:
         f"nilai tertinggi {_id(float(np.nanmax(cmax)))} mg/L; kontur {' / '.join(_id(x) for x in levels)} mg/L",
         fontsize=10,
     )
-    fig.colorbar(pm, ax=ax, extend="max", label="TSS maksimum (mg/L)", shrink=0.85)
+    fig.colorbar(pm, ax=ax, extend="max", label=f"{args.param} maksimum (mg/L)", shrink=0.85)
     out = args.out or args.run_dir / "peta_tss_maksimum.png"
     fig.savefig(out, dpi=150, bbox_inches="tight")
     print(f"Disimpan ke {out}")
     if args.tif:
-        write_geotiffs(cmax, dom["mask"].values.astype(bool), lon, lat, out.with_suffix(""), args.utm_epsg, args.utm_res)
+        write_geotiffs(cmax, dom["mask"].values.astype(bool), lon, lat, out.with_suffix(""), args.utm_epsg, args.utm_res,
+                        args.param)
 
 
-def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: float) -> None:
-    """Tulis TSS maksimum (mg/L, float32, nodata -9999 di darat) ke GeoTIFF WGS84 dan UTM."""
+def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: float, param: str = "TSS") -> None:
+    """Tulis nilai maksimum (mg/L, float32, nodata -9999 di darat) ke GeoTIFF WGS84 dan UTM."""
     import rasterio
     from rasterio.transform import from_origin
     from rasterio.warp import Resampling, calculate_default_transform, reproject
@@ -91,7 +93,7 @@ def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: fl
     transform = from_origin(lon[0] - res / 2, lat[-1] + res / 2, res, res)
     profile = {"driver": "GTiff", "height": data.shape[0], "width": data.shape[1], "count": 1,
                "dtype": "float32", "nodata": nodata, "compress": "deflate"}
-    tags = {"units": "mg/L", "description": "TSS maksimum per sel selama simulasi (tambahan akibat buangan)"}
+    tags = {"units": "mg/L", "description": f"{param} maksimum per sel selama simulasi (tambahan akibat buangan)"}
     wgs = stem.parent / f"{stem.name}_wgs84.tif"
     with rasterio.open(wgs, "w", crs="EPSG:4326", transform=transform, **profile) as dst:
         dst.write(data, 1)

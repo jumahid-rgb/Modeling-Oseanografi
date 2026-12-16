@@ -44,6 +44,7 @@ def main() -> None:
     ap.add_argument("--depth-contours", type=float, default=0.0,
                     help="Selang kontur kedalaman berlabel (m); 0 = tidak digambar")
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
+    ap.add_argument("--param", default="TSS", help="Nama parameter di label, mis. BOD")
     ap.add_argument("--title", default="TSS tambahan akibat buangan")
     ap.add_argument("--discharge-end", default=None, help="Akhir buangan (UTC, ISO) untuk keterangan judul")
     args = ap.parse_args()
@@ -103,10 +104,10 @@ def main() -> None:
         cmax = float(np.nanmax(c))
         ax.set_title(
             f"{args.title}, {(t + WIB):%d %b %Y %H:%M} WIB{state}\n"
-            f"TSS maksimum {_id(cmax)} mg/L; kontur {' / '.join(_id(x) for x in sorted({args.vmin, *args.levels}))} mg/L",
+            f"{args.param} maksimum {_id(cmax)} mg/L; kontur {' / '.join(_id(x) for x in sorted({args.vmin, *args.levels}))} mg/L",
             fontsize=10,
         )
-        fig.colorbar(pm, ax=ax, extend="max", label="TSS (mg/L)", shrink=0.85)
+        fig.colorbar(pm, ax=ax, extend="max", label=f"{args.param} (mg/L)", shrink=0.85)
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=80, bbox_inches="tight")
         plt.close(fig)

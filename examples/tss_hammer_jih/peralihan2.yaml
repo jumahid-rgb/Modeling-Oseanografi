@@ -1,0 +1,64 @@
+# Peralihan II, November 2026: TSS dari hammering dan ceceran sedimen di JIH, grid 50 m (268 x 228 sel), 10 hari.
+# Sumber 1 m3/s x 300 mg/L (0,3 kg/s) selama 48 jam pertama (awalnya 5 m3/jam; dinaikkan atas permintaan pengguna).
+# Fraksi butir dari data JIH: lanau 75%, pasir 16%, lempung 9%. Diameter wakil 16 um (lanau),
+# 100 um (pasir halus), 2 um (lempung, tanpa flokulasi); ws dari rumus Soulsby (1997) pada 30 C,
+# air laut 1022 kg/m3: 0,24 / 8,85 / 0,0037 mm/s. Tanpa resuspensi.
+# TSS rona 84 mg/L ditambahkan saat pascaproses (keluaran model = kenaikan TSS di atas rona).
+# Hidrodinamika dari model induk BOD musim yang sama (examples/bod_jih_musim/peralihan2_induk.yaml).
+name: tss-hammering-jih-peralihan2
+output_dir: ../../output/tss_hammer_jih/peralihan2
+location:
+  land: null
+bathymetry:
+  file: ../../Data/batimetri_MBA_25m_UTM48S_MSL.tif
+  positive: up
+  land_value: 0.0
+  min_depth: 2.0
+domain:
+  west: 107.9062
+  east: 108.0266
+  south: -6.2912
+  north: -6.1886
+  resolution: 0.00045
+  open_boundaries:
+  - north
+  - south
+  - east
+  - west
+hydro:
+  start: '2026-11-02T00:00:00'
+  duration_hours: 240
+  output_interval_minutes: 60
+  boundary_type: flather
+  ramp_hours: 0
+  viscosity: 5.0
+wind:
+  type: era5
+  file: ../../Data/era5_bulanan/angin_2026-11.nc
+  pressure: null
+nest:
+  parent: ../../output/bod_jih/peralihan2/induk/hydro.nc
+tss:
+  label: TSS
+  sources:
+  - name: hammering JIH
+    lon: 107.96795450555555
+    lat: -6.242840397222222
+    start: '2026-11-02T00:00:00'
+    end: '2026-11-04T00:00:00'
+    flow: 1.0
+    concentration: 300.0
+  erosion_rate: 0.0
+  diffusivity: 1.0
+  transport_dt: 30
+  output_interval_minutes: 60
+  fractions:
+  - name: lempung
+    fraction: 0.09
+    settling_velocity: 3.7e-06
+  - name: lanau
+    fraction: 0.75
+    settling_velocity: 0.00024
+  - name: pasir
+    fraction: 0.16
+    settling_velocity: 0.00885

@@ -125,3 +125,16 @@ def test_fractions_share_flow_and_sum_to_total():
     assert np.isclose(info["released_kg"], 1.5 * 3600)
     assert np.isclose(info["suspended_kg"] + info["bed_kg"], 1.5 * 3600, rtol=1e-9)
     assert np.isclose(slow.suspended_mass(sim.state.eta), 0.5 * 3600, rtol=1e-9)
+
+
+def test_first_order_decay_matches_analytic():
+    """Peluruhan orde satu (mis. BOD): C = C0 exp(-k t), massa yang hilang tercatat di ``decayed``."""
+    g = channel(nx=10, ny=3, depth=20.0)
+    sim = Simulation(g, dt=10.0)
+    k = 0.35 / 86400
+    tss = TssModel(g, SedimentParams(settling_velocity=0.0, diffusivity=0.0, decay_rate=k, **NO_EROSION), [])
+    tss.c[:] = 0.01
+    m0 = tss.suspended_mass(sim.state.eta)
+    _, _, info = run_coupled(sim, tss, 24 * 3600, 3600, START, transport_dt=600.0)
+    assert np.allclose(tss.c, 0.01 * np.exp(-k * 24 * 3600), rtol=1e-6)
+    assert np.isclose(info["decayed_kg"] + info["suspended_kg"], m0, rtol=1e-9)

@@ -11,6 +11,7 @@ Persamaan yang diselesaikan untuk massa sedimen per sel ``M = C * H * A``::
 * ``S``: sumber buangan titik (debit x konsentrasi), dimasukkan ke sel yang memuat titik itu.
 * ``D``: pengendapan ``ws * C`` per satuan luas (implisit). Bila ``tau_cd`` diisi dipakai
   faktor Krone ``(1 - tau_b / tau_cd)``; bila kosong pengendapan berlangsung terus.
+* Peluruhan orde satu ``-k C H A`` (misalnya BOD) bila ``decay_rate`` > 0.
 * ``E``: resuspensi Partheniades ``M_e (tau_b / tau_ce - 1)`` hanya dari sedimen buangan yang
   sudah mengendap (``bed``), sehingga keluaran adalah TSS *tambahan* akibat buangan, di atas
   latar alami.
@@ -57,6 +58,7 @@ class SedimentParams:
     erosion_rate: float = 1e-4  # kg m-2 s-1
     diffusivity: float = 10.0  # m2/s
     drag_coefficient: float = 0.0025
+    decay_rate: float = 0.0  # 1/s, peluruhan orde satu (mis. BOD)
 
 
 @numba.njit(cache=True, parallel=True)
@@ -173,6 +175,7 @@ class TssModel:
     c: np.ndarray = field(init=False)  # kg m-3
     bed: np.ndarray = field(init=False)  # kg m-2, sedimen buangan di dasar
     released: float = field(default=0.0, init=False)  # kg
+    decayed: float = field(default=0.0, init=False)  # kg yang hilang karena peluruhan
 
     def __post_init__(self) -> None:
         g = self.grid
@@ -215,7 +218,12 @@ class TssModel:
         ero = p.erosion_rate * np.clip(tau / p.critical_erosion_stress - 1.0, 0.0, None) * dt
         ero = np.minimum(ero, self.bed)
         self.bed -= ero
-        self.c = np.where(g.sea, c_dep + ero / d1, 0.0)
+        c = np.where(g.sea, c_dep + ero / d1, 0.0)
+        if p.decay_rate > 0:
+            c_new = c * np.exp(-p.decay_rate * dt)
+            self.decayed += float(np.sum((c - c_new) * d1 * self.area))
+            c = c_new
+        self.c = c
 
     def suspended_mass(self, eta: np.ndarray) -> float:
         return float(np.sum(self.c * self.depth(eta) * self.area))
@@ -231,6 +239,7 @@ def run_coupled(
     stop_below: float | None = None,
     stop_after: float = 0.0,
     log=None,
+    label: str = "TSS",
 ) -> tuple[xr.Dataset, xr.Dataset, dict]:
     """Jalankan arus dan TSS bersama.
 
@@ -286,13 +295,14 @@ def run_coupled(
             if log is not None and int(round(sim.state.time)) % 21600 == 0:
                 cmax = float(np.max(sum(m.c for m in models))) * 1e3
                 log(
-                    f"  {start + timedelta(seconds=sim.state.time):%Y-%m-%d %H:%M}  TSS maks {cmax:.3g} mg/L, "
+                    f"  {start + timedelta(seconds=sim.state.time):%Y-%m-%d %H:%M}  {label} maks {cmax:.3g} mg/L, "
                     f"|eta| maks {float(np.max(np.abs(sim.state.eta))):.2f} m"
                 )
     info["released_kg"] = sum(m.released for m in models)
     info["suspended_kg"] = sum(m.suspended_mass(sim.state.eta) for m in models)
     info["bed_kg"] = sum(float(np.sum(m.bed * m.area)) for m in models)
-    return sim._to_dataset(hydro_snaps, start), _tss_dataset(tss_snaps, models, start), info
+    info["decayed_kg"] = sum(m.decayed for m in models)
+    return sim._to_dataset(hydro_snaps, start), _tss_dataset(tss_snaps, models, start, label), info
 
 
 def _tss_snapshot(models: list[TssModel], sim: Simulation):
@@ -302,14 +312,14 @@ def _tss_snapshot(models: list[TssModel], sim: Simulation):
     return sim.state.time, per.sum(axis=0), bed, per
 
 
-def _tss_dataset(snaps, models: list[TssModel], start: datetime) -> xr.Dataset:
+def _tss_dataset(snaps, models: list[TssModel], start: datetime, label: str = "TSS") -> xr.Dataset:
     times = [start + timedelta(seconds=t) for t, *_ in snaps]
     dims = ("time", "lat", "lon")
     grid = models[0].grid
     p = models[0].params
     data = {
         "tss": (dims, np.stack([s[1] for s in snaps]), {
-            "long_name": "TSS tambahan akibat buangan (rata-rata kedalaman)", "units": "mg L-1"}),
+            "long_name": f"{label} tambahan akibat buangan (rata-rata kedalaman)", "units": "mg L-1"}),
         "bed_mass": (dims, np.stack([s[2] for s in snaps]), {
             "long_name": "Sedimen buangan yang mengendap di dasar", "units": "g m-2"}),
     }
@@ -331,5 +341,7 @@ def _tss_dataset(snaps, models: list[TssModel], start: datetime) -> xr.Dataset:
             "critical_erosion_stress_Pa": p.critical_erosion_stress,
             "erosion_rate_kg_m2_s": p.erosion_rate,
             "diffusivity_m2_s": p.diffusivity,
+            "parameter": label,
+            "decay_rate_per_day": p.decay_rate * 86400.0,
         },
     )

@@ -200,6 +200,17 @@ class TssConfig(_Strict):
         default=None, gt=0,
         description="Hentikan bila TSS maksimum < nilai ini (mg/L) setelah semua buangan selesai",
     )
+    label: str = Field(default="TSS", description="Nama parameter di keluaran dan log, mis. TSS atau BOD")
+    decay_rate: float = Field(
+        default=0.0, ge=0, description="Laju peluruhan orde satu pada 20 °C (per hari), mis. BOD k1"
+    )
+    decay_theta: float = Field(default=1.047, gt=0, description="Koefisien suhu Arrhenius untuk peluruhan")
+    water_temperature: float = Field(default=20.0, description="Suhu air (°C) untuk koreksi laju peluruhan")
+
+    @property
+    def decay_rate_per_second(self) -> float:
+        """Laju peluruhan terkoreksi suhu, k20 * theta^(T - 20), dalam 1/s."""
+        return self.decay_rate * self.decay_theta ** (self.water_temperature - 20.0) / 86400.0
 
     @model_validator(mode="after")
     def _check_fractions(self) -> "TssConfig":
