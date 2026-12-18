@@ -44,6 +44,16 @@ LAND = "#c9c2b0"
 PALETTE = ["#4b0fa6", "#1a1ae6", "#1f5fd6", "#1d8fb5", "#18ab86", "#2ec43a", "#93e05a", "#f2f21e", "#ff0000"]
 
 
+# Kelas 3D: batas bawah sama dengan peta 2D (permintaan pengguna), batas atas lebih tinggi karena
+# konsentrasi lapisan permukaan sekitar 10 kali rata-rata kedalaman.
+LEVELS3D = {
+    "fluorescein": [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 1.5e-2, 2e-2],
+    "bisulfit": [1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.15, 0.2],
+    "defisit_do": [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 3e-2],
+    "penurunan_ph": [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 3e-3],
+}
+
+
 def _load_2d():
     spec = importlib.util.spec_from_file_location("peta_hidrostatik", Path(__file__).with_name("peta_hidrostatik.py"))
     mod = importlib.util.module_from_spec(spec)
@@ -74,7 +84,7 @@ def main() -> None:
     args = ap.parse_args()
 
     m2 = _load_2d()
-    LEVELS, NAMES = m2.LEVELS, m2.NAMES
+    LEVELS, NAMES = LEVELS3D, m2.NAMES
     chem = Hydrotest(temp_c=args.temp, salinity=args.salinity, ph_ambient=args.ph_ambient)
 
     def fields(p: np.ndarray) -> dict[str, np.ndarray]:
