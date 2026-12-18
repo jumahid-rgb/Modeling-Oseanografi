@@ -45,10 +45,10 @@ PALETTE = ["#4b0fa6", "#1a1ae6", "#1f5fd6", "#1d8fb5", "#18ab86", "#2ec43a", "#9
 
 # Kelas bawaan (sama untuk semua musim agar bisa dibandingkan)
 LEVELS = {
-    "fluorescein": [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3],
-    "bisulfit": [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2],
-    "defisit_do": [2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2],
-    "penurunan_ph": [1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4],
+    "fluorescein": [1e-4, 2e-4, 3e-4, 5e-4, 7.5e-4, 1e-3, 1.5e-3, 2e-3, 2.5e-3],
+    "bisulfit": [1e-3, 2e-3, 3e-3, 5e-3, 7.5e-3, 1e-2, 1.5e-2, 2e-2, 2.5e-2],
+    "defisit_do": [1e-4, 2e-4, 3e-4, 5e-4, 7.5e-4, 1e-3, 1.5e-3, 2e-3, 3e-3],
+    "penurunan_ph": [1e-5, 2e-5, 3e-5, 5e-5, 7.5e-5, 1e-4, 1.5e-4, 2e-4, 3e-4],
 }
 NAMES = {
     "fluorescein": ("Fluorescein", "mg/L"),
@@ -88,6 +88,7 @@ def main() -> None:
     ap.add_argument("--fps", type=float, default=6.0)
     ap.add_argument("--gif", nargs="*", default=["fluorescein", "defisit_do"], help="Parameter yang dibuat GIF")
     ap.add_argument("--gif-hours", type=float, default=0.0, help="Batasi GIF ke N jam pertama (0 = semua)")
+    ap.add_argument("--no-tif", action="store_true", help="Jangan tulis GeoTIFF")
     args = ap.parse_args()
 
     chem = Hydrotest(bisulfite_dose=args.bisulfite, dye_dose=args.dye, temp_c=args.temp,
@@ -173,17 +174,19 @@ def main() -> None:
         out = Path(f"{prefix}peta_{key}_maksimum.png")
         fig.savefig(out, dpi=150, bbox_inches="tight")
         plt.close(fig)
-        write_geotiffs(c, sea, lon, lat, Path(f"{prefix}{key}_maksimum"), args.utm_epsg, 50.0, name, unit,
-                       f"{name} maksimum per sel selama simulasi akibat buangan air uji hidrostatik ({unit})")
+        if not args.no_tif:
+            write_geotiffs(c, sea, lon, lat, Path(f"{prefix}{key}_maksimum"), args.utm_epsg, 50.0, name, unit,
+                           f"{name} maksimum per sel selama simulasi akibat buangan air uji hidrostatik ({unit})")
     # nilai absolut terburuk
     do_min = chem.do_ambient - fmax["defisit_do"]
     ph_min = chem.ph_ambient - fmax["penurunan_ph"]
-    write_geotiffs(do_min, sea, lon, lat, Path(f"{prefix}do_minimum"), args.utm_epsg, 50.0, "DO", "mg/L",
-                   f"DO minimum per sel (DO jenuh {chem.do_ambient:.2f} mg/L dikurangi defisit maksimum)")
-    write_geotiffs(ph_min, sea, lon, lat, Path(f"{prefix}ph_minimum"), args.utm_epsg, 50.0, "pH", "unit pH",
-                   f"pH minimum per sel (pH rona {chem.ph_ambient} dikurangi penurunan maksimum)")
-    write_geotiffs(pmax, sea, lon, lat, Path(f"{prefix}persen_air_buangan_maksimum"), args.utm_epsg, 50.0,
-                   "Air buangan", "%", "Persen air buangan maksimum per sel (100 = air buangan murni)")
+    if not args.no_tif:
+        write_geotiffs(do_min, sea, lon, lat, Path(f"{prefix}do_minimum"), args.utm_epsg, 50.0, "DO", "mg/L",
+                       f"DO minimum per sel (DO jenuh {chem.do_ambient:.2f} mg/L dikurangi defisit maksimum)")
+        write_geotiffs(ph_min, sea, lon, lat, Path(f"{prefix}ph_minimum"), args.utm_epsg, 50.0, "pH", "unit pH",
+                       f"pH minimum per sel (pH rona {chem.ph_ambient} dikurangi penurunan maksimum)")
+        write_geotiffs(pmax, sea, lon, lat, Path(f"{prefix}persen_air_buangan_maksimum"), args.utm_epsg, 50.0,
+                       "Air buangan", "%", "Persen air buangan maksimum per sel (100 = air buangan murni)")
 
     for key in args.gif:
         minutes = np.round((times - times[0]) / pd.Timedelta(minutes=1)).astype(int)
