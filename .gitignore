@@ -9,3 +9,6 @@ output/
 data/
 *.nc
 !tests/data/*.nc
+logs/
+plots/
+Data/
