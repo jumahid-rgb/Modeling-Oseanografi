@@ -81,6 +81,11 @@ def main() -> None:
     ap.add_argument("--prefix", type=Path, required=True)
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--gif", nargs="*", default=["fluorescein", "defisit_do"])
+    ap.add_argument("--after-hours", type=float, nargs="*", default=[],
+                    help="Buat panel flushing (peta permukaan + penampang) pada jam-jam setelah buangan berakhir")
+    ap.add_argument("--end-hours", type=float, default=24.0, help="Akhir buangan, jam sejak awal simulasi")
+    ap.add_argument("--flush-param", default="fluorescein")
+    ap.add_argument("--only-flushing", action="store_true", help="Hanya buat panel flushing")
     args = ap.parse_args()
 
     m2 = _load_2d()
@@ -205,6 +210,33 @@ def main() -> None:
     args.prefix.parent.mkdir(parents=True, exist_ok=True)
     times = pd.to_datetime(d3["time"].values).round("h")
     period = f"{(times[0] + WIB):%d %b %Y %H:%M} – {(times[-1] + WIB):%d %b %Y %H:%M} WIB"
+    if args.after_hours:
+        key = args.flush_param
+        name, unit = NAMES[key]
+        hrs = np.asarray((times - times[0]) / pd.Timedelta(hours=1), dtype=float)
+        k = len(args.after_hours)
+        fig = plt.figure(figsize=(15, 4.6 * k))
+        letters = "abcdefghij"
+        for r, ah in enumerate(args.after_hours):
+            i = int(np.argmin(np.abs(hrs - (args.end_hours + ah))))
+            c3 = fields(d3["tss"].isel(time=i).values)[key]
+            top = 1 - (r + 0.1) / k
+            ax1 = fig.add_axes([0.03, top - 0.8 / k, 0.33, 0.8 / k])
+            ax2 = fig.add_axes([0.42, top - 0.68 / k, 0.44, 0.5 / k])
+            lab = f"{ah:g} jam" if ah >= 1 else f"{ah * 60:g} menit"
+            plan(ax1, c3[n - 1], key, f"({letters[r]}) {lab} setelah pembuangan berakhir, "
+                                      f"{(times[i] + WIB):%d %b %Y %H:%M} WIB\nlapisan permukaan, maks "
+                                      f"{_fmt(float(c3[n - 1].max()))} {unit}", legend=False)
+            section(ax2, c3, key, f"({letters[r]}) Penampang melintang sepanjang garis hitam; maks seluruh lapisan "
+                                  f"{_fmt(float(c3.max()))} {unit}", legend=True)
+        fig.suptitle(f"{name}: kondisi setelah pembuangan berakhir, {args.title}", fontsize=12, y=1 + 0.25 / k)
+        out = f"{args.prefix}flushing3d_{key}.png"
+        fig.savefig(out, dpi=110, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Disimpan ke {out}")
+        if args.only_flushing:
+            return
+
     summary = {}
     for key, c3 in fmax.items():
         name, unit = NAMES[key]
