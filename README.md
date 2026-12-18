@@ -72,3 +72,11 @@ Batasan versi ini: belum ada suku adveksi momentum, viskositas horizontal, maupu
 - Animasi GIF: `python scripts/animasi_tss.py output/jih_nested --step-hours 3 --levels 0.1 1 20 --scale linear --vmax 5 --source 107.968 -6.243` (butuh `matplotlib` dan `imageio`).
 - Peta TSS maksimum: `python scripts/peta_tss_maksimum.py output/jih_nested --source 107.968 -6.243 --tif` (nilai tertinggi per sel selama simulasi, skala linier; `--tif` menyimpan GeoTIFF WGS84 dan UTM).
 - Area ambang: `python scripts/area_ambang_tss.py output/jih_nested --threshold 20` membuat peta, luas, CSV luas per jam, dan poligon GeoJSON/shapefile (WGS84 dan UTM 48S) area yang pernah melebihi ambang.
+
+## Buangan air uji hidrostatik pipa
+
+- `examples/hidrostatik/` : empat musim (Jan/Apr/Agu/Nov 2026), model induk Laut Jawa lalu nested 50 m (270 × 230 sel) berbatimetri GEBCO yang berpusat di titik buangan. Debit 20 m3/jam selama 24 jam, 10 hari. Tracer konservatif = persen air buangan.
+- `src/oseanid/hidrostatik.py` : kimia pascaproses. NaHSO3 6,50 mg per mg O2 (2 HSO3- + O2 -> 2 SO4^2- + 2 H+), DO jenuh Garcia & Gordon (1992), alkalinitas Lee et al. (2006), pH dengan PyCO2SYS (`pip install -e .[kimia]`). Reaksi seketika tanpa reaerasi, fluorescein tanpa peluruhan foto (batas atas).
+- `python scripts/peta_hidrostatik.py output/hidrostatik/barat/nested --temp 28.45 --source 107.73215 -5.91398 --title "Musim Barat" --prefix plots/hidrostatik/barat_` : peta maksimum (halus, bilinear), GIF, GeoTIFF WGS84/UTM dan ringkasan CSV.
+- `python scripts/kurva_pengenceran_hidrostatik.py --out plots/hidrostatik/kurva_pengenceran.png` : DO, pH, bisulfit dan fluorescein terhadap faktor pengenceran.
+- 3D (10 lapisan sigma, sumber di lapisan permukaan, 7 hari): `python scripts/run_tss3d.py examples/hidrostatik/barat.yaml --hours 168 --layers 10 --source-layer surface --out output/hidrostatik3d/barat`, lalu `python scripts/peta_hidrostatik3d.py output/hidrostatik3d/barat --temp 28.45 --source 107.73215 -5.91398 --prefix plots/hidrostatik3d/barat_` (peta per lapisan, penampang melintang, GIF; tanpa GeoTIFF).

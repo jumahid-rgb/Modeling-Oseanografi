@@ -81,8 +81,9 @@ def main() -> None:
                         args.param)
 
 
-def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: float, param: str = "TSS") -> None:
-    """Tulis nilai maksimum (mg/L, float32, nodata -9999 di darat) ke GeoTIFF WGS84 dan UTM."""
+def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: float, param: str = "TSS",
+                   units: str = "mg/L", description: str | None = None) -> None:
+    """Tulis nilai maksimum (bawaan mg/L, float32, nodata -9999 di darat) ke GeoTIFF WGS84 dan UTM."""
     import rasterio
     from rasterio.transform import from_origin
     from rasterio.warp import Resampling, calculate_default_transform, reproject
@@ -93,7 +94,8 @@ def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: fl
     transform = from_origin(lon[0] - res / 2, lat[-1] + res / 2, res, res)
     profile = {"driver": "GTiff", "height": data.shape[0], "width": data.shape[1], "count": 1,
                "dtype": "float32", "nodata": nodata, "compress": "deflate"}
-    tags = {"units": "mg/L", "description": f"{param} maksimum per sel selama simulasi (tambahan akibat buangan)"}
+    tags = {"units": units,
+            "description": description or f"{param} maksimum per sel selama simulasi (tambahan akibat buangan)"}
     wgs = stem.parent / f"{stem.name}_wgs84.tif"
     with rasterio.open(wgs, "w", crs="EPSG:4326", transform=transform, **profile) as dst:
         dst.write(data, 1)

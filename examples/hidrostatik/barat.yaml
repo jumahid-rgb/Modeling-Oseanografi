@@ -1,0 +1,50 @@
+# Musim barat, Januari 2026: sebaran air bekas uji hidrostatik pipa (12", 2,5 km), grid 50 m (270 x 230 sel), 10 hari.
+# Titik buangan 107 43' 55.757" BT, 5 54' 50.321" LS; batimetri GEBCO 2024 (diinterpolasi linier ke 50 m).
+# Debit kontinjensi 20 m3/jam (5,556e-3 m3/s) selama 24 jam = 480 m3 (volume pipa sekitar 182 m3).
+# Tracer konservatif: konsentrasi 100 = air buangan murni, jadi keluaran = persen air buangan di sel.
+# Bisulfit, defisit DO, pH dan fluorescein dihitung saat pascaproses (scripts/kimia_hidrostatik.py).
+# Jalankan dulu barat_induk.yaml.
+name: hidrostatik-barat
+output_dir: ../../output/hidrostatik/barat/nested
+location:
+  land: null
+bathymetry:
+  file: ../../Data/gebco_2024_lautjawa.tif
+  positive: up
+  min_depth: 5.0
+  dry_threshold: 0.0
+domain:
+  west: 107.6714047
+  east: 107.7929047
+  south: -5.9657281
+  north: -5.8622281
+  resolution: 0.00045
+  open_boundaries: [north, south, east, west]
+hydro:
+  start: '2026-01-02T00:00:00'
+  duration_hours: 240
+  output_interval_minutes: 60
+  boundary_type: flather
+  ramp_hours: 0
+  viscosity: 5.0
+wind:
+  type: era5
+  file: ../../Data/era5_bulanan/angin_2026-01.nc
+  pressure: null
+nest:
+  parent: ../../output/hidrostatik/barat/induk/hydro.nc
+tss:
+  label: Air buangan
+  sources:
+  - name: buangan uji hidrostatik
+    lon: 107.73215472222222
+    lat: -5.913978055555556
+    start: '2026-01-02T00:00:00'
+    end: '2026-01-03T00:00:00'
+    flow: 0.0055555556
+    concentration: 100.0
+  settling_velocity: 0.0
+  erosion_rate: 0.0
+  diffusivity: 1.0
+  transport_dt: 30
+  output_interval_minutes: 60

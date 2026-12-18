@@ -1,0 +1,84 @@
+# Musim barat, Januari 2026: model induk Laut Jawa untuk skenario buangan air uji hidrostatik pipa.
+# Sama dengan examples/bod_jih_musim/*_induk.yaml, tetapi 11 hari (1 hari pemanasan + 10 hari)
+# dan daratan diambil dari GEBCO (elevasi > 0), tanpa poligon OSM.
+name: induk-hidrostatik-barat
+output_dir: ../../output/hidrostatik/barat/induk
+location:
+  land: null
+domain:
+  west: 105.0
+  east: 117.5
+  south: -8.5
+  north: -2.0
+  resolution: 0.0333333333
+  open_boundaries:
+  - north
+  - east
+  - west
+  exclude:
+  - - - 104.9
+      - -5.9
+    - - 105.25
+      - -6.6
+    - - 106.5
+      - -6.9
+    - - 108.0
+      - -7.0
+    - - 110.0
+      - -7.2
+    - - 112.0
+      - -7.6
+    - - 114.0
+      - -7.9
+    - - 114.3
+      - -8.0
+    - - 114.3
+      - -8.6
+    - - 104.9
+      - -8.6
+bathymetry:
+  file: ../../Data/gebco_2024_lautjawa.tif
+  variable: elevation
+  positive: up
+  min_depth: 5.0
+  dry_threshold: 0.0
+hydro:
+  start: '2026-01-01T00:00:00'
+  duration_hours: 264
+  output_interval_minutes: 60
+  cfl: 0.7
+  drag_coefficient: 0.0025
+  boundary_type: clamped
+  ramp_hours: 24
+tide:
+  type: points
+  time_column: date_time
+  value_column: height_m_above_LAT
+  timezone: UTC
+  demean: true
+  points:
+  - lon: 108.461
+    lat: -1.978
+    file: ../../data/pasut_202601/Utara_2_tidara_PT_-1.978_108.461_2026-01-01_series.csv
+  - lon: 117.384
+    lat: -2.012
+    file: ../../data/pasut_202601/Utara_3_tidara_PT_-2.012_117.384_2026-01-01_series.csv
+  - lon: 117.99
+    lat: -3.24
+    file: ../../data/pasut_202601/Timur_3_tidara_PT_-3.240_117.990_2026-01-01_series.csv
+  - lon: 117.999
+    lat: -5.105
+    file: ../../data/pasut_202601/Timur_2_tidara_PT_-5.105_117.999_2026-01-01_series.csv
+  - lon: 117.999
+    lat: -7.266
+    file: ../../data/pasut_202601/Timur_1_tidara_PT_-7.266_117.999_2026-01-01_series.csv
+  - lon: 105.161
+    lat: -6.276
+    file: ../../data/pasut_202601/Barat_2_tidara_PT_-6.276_105.161_2026-01-01_series.csv
+  - lon: 105.0561
+    lat: -2.2298
+    file: ../../data/pasut_202601/Barat_1_tidara_BNGK_2026-01-01_series.csv
+wind:
+  type: era5
+  file: ../../Data/era5_bulanan/angin_2026-01.nc
+  pressure: null
