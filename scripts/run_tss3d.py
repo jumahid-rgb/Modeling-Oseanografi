@@ -75,7 +75,8 @@ def main() -> None:
 
     sources = [PointSource(s.lon, s.lat, rel(s.start), rel(s.end), s.flow, s.concentration) for s in tc.sources]
     params = SedimentParams(settling_velocity=tc.settling_velocity, critical_erosion_stress=tc.critical_erosion_stress,
-                            erosion_rate=0.0, diffusivity=tc.diffusivity, drag_coefficient=hc.drag_coefficient)
+                            erosion_rate=0.0, diffusivity=tc.diffusivity, drag_coefficient=hc.drag_coefficient,
+                            decay_rate=tc.decay_rate_per_second)
     n = args.layers
     layers = {"bottom": (0,), "surface": (n - 1,), "all": tuple(range(n))}[args.source_layer]
     fracs = tc.fractions or [type("F", (), {"name": "tss", "fraction": 1.0, "settling_velocity": tc.settling_velocity})]
@@ -90,7 +91,7 @@ def main() -> None:
     print(f"Sumber di lapisan {layers}; {hours:g} jam; fraksi: "
           + ", ".join(f"{f.name} {f.fraction:.0%} ws={f.settling_velocity * 1e3:.3g} mm/s" for f in fracs), flush=True)
     _, tss_ds, info = run_coupled(sim, models, hours * 3600, every, t0, transport_dt=tc.transport_dt,
-                                  log=lambda s: print(s, flush=True))
+                                  log=lambda s: print(s, flush=True), label=tc.label)
     tss_ds.to_netcdf(out / "tss.nc")
 
     times = [t0 + timedelta(seconds=t) for t, _ in models[0].records]
@@ -101,9 +102,9 @@ def main() -> None:
     sigma = (np.arange(n) + 0.5) / n
     xr.Dataset(
         {
-            "tss": (("time", "layer", "lat", "lon"), c3, {"long_name": "TSS tambahan per lapisan sigma", "units": "mg L-1"}),
+            "tss": (("time", "layer", "lat", "lon"), c3, {"long_name": f"{tc.label} tambahan per lapisan sigma", "units": "mg L-1"}),
             "tss_max": (("layer", "lat", "lon"), cmax, {
-                "long_name": "TSS maksimum per lapisan selama simulasi (jumlah fraksi, per langkah transport)",
+                "long_name": f"{tc.label} maksimum per lapisan selama simulasi (jumlah fraksi, per langkah transport)",
                 "units": "mg L-1"}),
             "depth": (("lat", "lon"), np.where(sea, grid.h, np.nan).astype("float32"), {"units": "m"}),
         },
@@ -114,11 +115,12 @@ def main() -> None:
             "lon": grid.lon,
             "lat": grid.lat,
         },
-        attrs={"source_layers": str(layers), "velocity_profile": "power-law 1/7",
+        attrs={"parameter": tc.label, "decay_rate_per_day": params.decay_rate * 86400,
+               "source_layers": str(layers), "velocity_profile": "power-law 1/7",
                "vertical_diffusivity": f"parabolik, kappa u* H s(1-s) + {args.kz_min}"},
     ).to_netcdf(out / "tss3d.nc")
     print(f"Massa dibuang {info['released_kg'] / 1e3:.2f} t; melayang {info['suspended_kg'] / 1e3:.2f} t; "
-          f"di dasar {info['bed_kg'] / 1e3:.2f} t", flush=True)
+          f"di dasar {info['bed_kg'] / 1e3:.2f} t; terurai {info['decayed_kg'] / 1e3:.3g} t", flush=True)
     print(f"Disimpan ke {out}", flush=True)
 
 

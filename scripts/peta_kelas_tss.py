@@ -30,7 +30,8 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
 from pyproj import Transformer
 
-WIB = pd.Timedelta(hours=7)
+from lokasi import epsg_utm_grid, nama_utm, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
+
 BACKGROUND = "#bff3f3"
 LAND = "#c9c2b0"
 # ungu tua, biru, biru sedang, biru kehijauan, hijau toska, hijau, hijau muda, kuning, merah
@@ -56,23 +57,27 @@ def main() -> None:
                     help="Batas kelas naik (mg/L); kelas terakhir = di atas nilai terakhir")
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), required=True)
     ap.add_argument("--circles", type=float, nargs="*", default=[500.0, 1000.0, 2000.0], help="Jari-jari (m)")
-    ap.add_argument("--utm-epsg", type=int, default=32748)
-    ap.add_argument("--title", default="Sebaran TSS")
+    tambah_argumen_utm(ap)
+    ap.add_argument("--title", default=None, help="Judul (bawaan: Sebaran <param>)")
     ap.add_argument("--param", default="TSS")
     ap.add_argument("--step-hours", type=float, default=3.0)
     ap.add_argument("--fps", type=float, default=6.0)
-    ap.add_argument("--prefix", type=Path, default=None, help="Awalan jalur keluaran (bawaan: <run_dir>/)")
+    ap.add_argument("--prefix", type=str, default=None, help="Awalan jalur keluaran (bawaan: <run_dir>/)")
     ap.add_argument("--no-gif", action="store_true")
     ap.add_argument("--background", type=float, default=0.0,
                     help="Konsentrasi rona (mg/L) untuk GeoTIFF total dan keterangan judul")
     ap.add_argument("--scale-factor", type=float, default=1.0,
                     help="Kalikan hasil (model linear), mis. untuk konsentrasi sumber lain")
     ap.add_argument("--tif", action="store_true", help="Simpan GeoTIFF kenaikan dan total (WGS84 dan UTM)")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
+    args.title = args.title or f"Sebaran {args.param}"
 
     tss = xr.open_dataset(args.run_dir / "tss.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = tss["lon"].values, tss["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     tr = Transformer.from_crs("EPSG:4326", f"EPSG:{args.utm_epsg}", always_xy=True)
     lon2, lat2 = np.meshgrid(lon, lat)
     x, y = tr.transform(lon2, lat2)
@@ -105,14 +110,14 @@ def main() -> None:
         ax.set_aspect("equal")
         ax.grid(True, color="#3060ff", ls="--", lw=0.6)
         ax.ticklabel_format(useOffset=False, style="plain")
-        ax.set_xlabel("[m]  (UTM 48S)")
+        ax.set_xlabel(f"[m]  ({nama_utm(args.utm_epsg)})")
         ax.set_ylabel("[m]")
         ax.set_title(title, fontsize=10)
         ax.legend(handles=handles, title=f"Kenaikan {args.param} (mg/L)", loc="center left", bbox_to_anchor=(1.01, 0.5),
                   fontsize=8, title_fontsize=8, frameon=True)
         return fig
 
-    prefix = args.prefix or (args.run_dir / "")
+    prefix = args.prefix or f"{args.run_dir}/"
     rona = f"; rona {_fmt(args.background)} mg/L tidak termasuk" if args.background else ""
     times = pd.to_datetime(tss["time"].values).round("min")
 
@@ -129,8 +134,8 @@ def main() -> None:
         if args.background:
             mod.write_geotiffs(cmax + args.background, sea, lon, lat, Path(f"{prefix}tss_total_maksimum"),
                                args.utm_epsg, 50.0, f"{args.param} total (rona {args.background:g} mg/L +)")
-    fig = draw(cmax, f"{args.title}\nKonsentrasi maksimum {(times[0] + WIB):%d %b %Y %H:%M} – "
-                     f"{(times[-1] + WIB):%d %b %Y %H:%M} WIB; kenaikan tertinggi {_fmt(float(np.nanmax(cmax)))} mg/L{rona}")
+    fig = draw(cmax, f"{args.title}\nKonsentrasi maksimum {(times[0] + lokal):%d %b %Y %H:%M} – "
+                     f"{(times[-1] + lokal):%d %b %Y %H:%M} {args.tz}; kenaikan tertinggi {_fmt(float(np.nanmax(cmax)))} mg/L{rona}")
     out = Path(f"{prefix}peta_tss_maksimum_kelas.png")
     fig.savefig(out, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -144,7 +149,7 @@ def main() -> None:
     frames = []
     for i in pick:
         c = tss["tss"].isel(time=i).values * args.scale_factor
-        fig = draw(c, f"{args.title}\n{(times[i] + WIB):%d %b %Y %H:%M} WIB; kenaikan maksimum {_fmt(float(np.nanmax(c)))} mg/L{rona}")
+        fig = draw(c, f"{args.title}\n{(times[i] + lokal):%d %b %Y %H:%M} {args.tz}; kenaikan maksimum {_fmt(float(np.nanmax(c)))} mg/L{rona}")
         buf = io.BytesIO()
         fig.savefig(buf, format="png", dpi=80, bbox_inches="tight")
         plt.close(fig)

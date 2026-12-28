@@ -24,9 +24,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--temp", type=float, default=29.4)
     ap.add_argument("--salinity", type=float, default=32.5)
+    ap.add_argument("--bisulfite", type=float, default=500.0, help="Dosis NaHSO3 di air uji (mg/L)")
+    ap.add_argument("--dye", type=float, default=50.0, help="Dosis fluorescein di air uji (mg/L)")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()
-    h = Hydrotest(temp_c=args.temp, salinity=args.salinity)
+    h = Hydrotest(bisulfite_dose=args.bisulfite, dye_dose=args.dye, temp_c=args.temp, salinity=args.salinity)
     dil = np.logspace(0, 6, 600)  # faktor pengenceran (1 = air buangan murni)
     f = 1.0 / dil
     m = h.mix(f)
@@ -50,7 +52,7 @@ def main() -> None:
     ax.text(1.3, 6.0, "bisulfit tersisa;\npH tidak dihitung", fontsize=8, color="0.3")
     ax2.axhline(7.0, color="tab:red", ls=":", lw=1)
     ax2.set_ylabel("pH", color="tab:red")
-    ax.set_title(f"Air bekas uji hidrostatik: NaHSO3 500 mg/L, fluorescein 50 mg/L; suhu {args.temp:g} C, S {args.salinity:g}\n"
+    ax.set_title(f"Air bekas uji hidrostatik: NaHSO3 {args.bisulfite:g} mg/L, fluorescein {args.dye:g} mg/L; suhu {args.temp:g} C, S {args.salinity:g}\n"
                  f"DO jenuh {h.do_ambient:.2f} mg/L, bisulfit residual air buangan {h.bisulfite_residual:.0f} mg/L", fontsize=9)
     ax.grid(True, which="both", alpha=0.3)
     ax = axs[1]

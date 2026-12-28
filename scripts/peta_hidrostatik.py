@@ -36,9 +36,9 @@ from matplotlib.patches import Patch
 from pyproj import Transformer
 from scipy.ndimage import zoom
 
+from lokasi import epsg_utm_grid, nama_utm, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
 from oseanid.hidrostatik import Hydrotest
 
-WIB = pd.Timedelta(hours=7)
 BACKGROUND = "#bff3f3"
 LAND = "#c9c2b0"
 PALETTE = ["#4b0fa6", "#1a1ae6", "#1f5fd6", "#1d8fb5", "#18ab86", "#2ec43a", "#93e05a", "#f2f21e", "#ff0000"]
@@ -81,7 +81,7 @@ def main() -> None:
     ap.add_argument("--circles", type=float, nargs="*", default=[500.0, 1000.0, 2000.0])
     ap.add_argument("--zoom", type=float, default=0.0, help="Setengah lebar peta di sekitar sumber (m); 0 = seluruh domain")
     ap.add_argument("--upsample", type=int, default=4)
-    ap.add_argument("--utm-epsg", type=int, default=32748)
+    tambah_argumen_utm(ap)
     ap.add_argument("--title", default="")
     ap.add_argument("--prefix", type=Path, required=True, help="Awalan jalur keluaran, mis. plots/hidrostatik/barat_")
     ap.add_argument("--step-hours", type=float, default=3.0)
@@ -89,13 +89,16 @@ def main() -> None:
     ap.add_argument("--gif", nargs="*", default=["fluorescein", "defisit_do"], help="Parameter yang dibuat GIF")
     ap.add_argument("--gif-hours", type=float, default=0.0, help="Batasi GIF ke N jam pertama (0 = semua)")
     ap.add_argument("--no-tif", action="store_true", help="Jangan tulis GeoTIFF")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
 
     chem = Hydrotest(bisulfite_dose=args.bisulfite, dye_dose=args.dye, temp_c=args.temp,
                      salinity=args.salinity, ph_ambient=args.ph_ambient)
     ds = xr.open_dataset(args.run_dir / "tss.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = ds["lon"].values, ds["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     sea = dom["mask"].values.astype(bool)
     land = ~sea
     times = pd.to_datetime(ds["time"].values).round("min")
@@ -156,7 +159,7 @@ def main() -> None:
         ax.set_aspect("equal")
         ax.grid(True, color="#3060ff", ls="--", lw=0.6)
         ax.ticklabel_format(useOffset=False, style="plain")
-        ax.set_xlabel("[m]  (UTM 48S)")
+        ax.set_xlabel(f"[m]  ({nama_utm(args.utm_epsg)})")
         ax.set_ylabel("[m]")
         ax.set_title(title, fontsize=10)
         ax.legend(handles=handles, title=f"{name}\n({unit})", loc="center left", bbox_to_anchor=(1.01, 0.5),
@@ -165,7 +168,7 @@ def main() -> None:
 
     prefix = str(args.prefix)
     Path(prefix).parent.mkdir(parents=True, exist_ok=True)
-    period = f"{(times[0] + WIB):%d %b %Y %H:%M} – {(times[-1] + WIB):%d %b %Y %H:%M} WIB"
+    period = f"{(times[0] + lokal):%d %b %Y %H:%M} – {(times[-1] + lokal):%d %b %Y %H:%M} {args.tz}"
     write_geotiffs = _load_geotiff_writer()
 
     for key, c in fmax.items():
@@ -197,7 +200,7 @@ def main() -> None:
         frames = []
         for i in pick:
             c = fields(pct[i])[key]
-            fig = draw(c, key, f"{name}, {args.title}\n{(times[i] + WIB):%d %b %Y %H:%M} WIB; "
+            fig = draw(c, key, f"{name}, {args.title}\n{(times[i] + lokal):%d %b %Y %H:%M} {args.tz}; "
                                f"tertinggi {_fmt(float(c[sea].max()))} {unit}")
             buf = io.BytesIO()
             fig.savefig(buf, format="png", dpi=80, bbox_inches="tight")
@@ -218,7 +221,7 @@ def main() -> None:
         "bisulfit_residual_air_buangan_mg_L": round(chem.bisulfite_residual, 1),
         "persen_air_buangan_maks": float(pmax[sea].max()),
         "pengenceran_minimum_kali": float(100.0 / pmax[sea].max()) if pmax[sea].max() > 0 else np.inf,
-        "waktu_puncak_WIB": f"{(times[i_pk] + WIB):%Y-%m-%d %H:%M}",
+        f"waktu_puncak_{args.tz}": f"{(times[i_pk] + lokal):%Y-%m-%d %H:%M}",
         "fluorescein_maks_mg_L": float(fmax["fluorescein"][sea].max()),
         "bisulfit_maks_mg_L": float(fmax["bisulfit"][sea].max()),
         "defisit_DO_maks_mg_L": float(fmax["defisit_do"][sea].max()),

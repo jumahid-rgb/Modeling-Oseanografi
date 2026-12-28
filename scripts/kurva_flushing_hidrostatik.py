@@ -28,6 +28,12 @@ SEASONS = {"barat": "Musim Barat (Jan)", "peralihan1": "Peralihan I (Apr)", "tim
            "peralihan2": "Peralihan II (Nov)"}
 
 
+def kasus(teks: str) -> tuple[str, str]:
+    """Argumen ``FOLDER=LABEL``, mis. ``barat=Musim Barat (Des)``."""
+    nama, _, label = teks.partition("=")
+    return nama, label or nama
+
+
 def series(dirs: list[Path], season: str, dye: float) -> pd.DataFrame:
     parts = []
     for d in dirs:
@@ -43,6 +49,8 @@ def series(dirs: list[Path], season: str, dye: float) -> pd.DataFrame:
             "maks_permukaan": np.nanmax(c[:, -1].reshape(nt, -1), axis=1),
             "maks_dasar": np.nanmax(c[:, 0].reshape(nt, -1), axis=1),
         }))
+    if not parts:
+        raise SystemExit(f"tss3d.nc untuk '{season}' tidak ditemukan di {', '.join(map(str, dirs))}; atur --cases")
     df = pd.concat(parts).drop_duplicates("time", keep="first").sort_values("time").reset_index(drop=True)
     return df
 
@@ -50,6 +58,8 @@ def series(dirs: list[Path], season: str, dye: float) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", type=Path, nargs="+", required=True)
+    ap.add_argument("--cases", type=kasus, nargs="+", default=list(SEASONS.items()), metavar="FOLDER=LABEL",
+                    help="Subfolder run dan labelnya (bawaan: empat musim Laut Jawa)")
     ap.add_argument("--end-hours", type=float, default=24.0)
     ap.add_argument("--threshold", type=float, default=1e-4, help="Ambang fluorescein (mg/L)")
     ap.add_argument("--dye", type=float, default=50.0)
@@ -57,7 +67,9 @@ def main() -> None:
     args = ap.parse_args()
     fig, ax = plt.subplots(figsize=(10, 5.5))
     rows = []
-    for (s, label), color in zip(SEASONS.items(), ["tab:blue", "tab:green", "tab:red", "tab:purple"]):
+    warna = ["tab:blue", "tab:green", "tab:red", "tab:purple", "tab:orange", "tab:brown", "tab:cyan", "tab:olive"]
+    for i, (s, label) in enumerate(args.cases):
+        color = warna[i % len(warna)]
         df = series(args.runs, s, args.dye)
         h = (df["time"] - df["time"].iloc[0]) / pd.Timedelta(hours=1) - args.end_hours
         y = df["maks_semua_lapisan"].to_numpy()

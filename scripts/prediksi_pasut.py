@@ -16,6 +16,7 @@ Contoh::
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +36,13 @@ def read_tidara(path: Path) -> pd.Series:
     df = pd.read_csv(path, comment="#", encoding="utf-8-sig")
     t = pd.to_datetime(df.iloc[:, 0])
     return pd.Series(df.iloc[:, 1].to_numpy(float), index=t)
+
+
+def nama_keluaran(path: Path, awal: pd.Timestamp) -> str:
+    """Nama Tidara (``..._<tanggal>_series.csv``) diganti tanggalnya; nama lain ditambah tanggal."""
+    tanggal = f"{awal:%Y-%m-%d}"
+    baru, n = re.subn(r"\d{4}-\d{2}-\d{2}(?=_series$)", tanggal, path.stem)
+    return f"{baru if n else f'{path.stem}_{tanggal}'}{path.suffix}"
 
 
 def fit(series: pd.Series, lat: float):
@@ -72,7 +80,7 @@ def main() -> None:
         pred = utide.reconstruct(t_new.to_numpy(), coef, verbose=False).h
         amps = ", ".join(f"{n} {a:.2f}" for n, a in zip(coef.name, coef.A))
         print(f"{f.name}: RMS sisa {np.sqrt(np.mean(resid**2)) * 100:.1f} cm; amplitudo (m): {amps}")
-        out = args.out / f.name.replace(f.stem.split("_")[-2], t_new[0].strftime("%Y-%m-%d"))
+        out = args.out / nama_keluaran(f, t_new[0])
         with out.open("w", encoding="utf-8") as fh:
             fh.write(f"# Prediksi harmonik dari {f.name} (UTide, {'/'.join(CONSTITUENTS)} + inferensi "
                      f"{'/'.join(INFERENCE)}); times UTC\n")

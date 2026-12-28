@@ -55,3 +55,16 @@ def test_settling_moves_mass_to_bed_3d():
     # pencampuran kuat: mendekati peluruhan eksponensial ws/H
     assert np.isclose(info["suspended_kg"], m0 * np.exp(-ws * 6 * 3600 / 20.0), rtol=0.05)
     assert area > 0
+
+
+def test_first_order_decay_3d():
+    """Peluruhan orde satu (mis. BOD) berlaku di semua lapisan dan tercatat di neraca massa."""
+    g = channel(nx=6, ny=3, depth=20.0)
+    sim = Simulation(g, dt=10.0)
+    k = 0.5 / 86400.0
+    m = Tss3DModel(g, SedimentParams(settling_velocity=0.0, diffusivity=0.0, decay_rate=k, **NO_EROSION), [], nlayers=5)
+    m.c3[:] = 0.01
+    m0 = m.suspended_mass(sim.state.eta)
+    _, _, info = run_coupled(sim, m, 12 * 3600, 3600, START, transport_dt=60.0)
+    assert np.isclose(info["suspended_kg"], m0 * np.exp(-k * 12 * 3600), rtol=1e-6)
+    assert np.isclose(info["suspended_kg"] + info["decayed_kg"], m0, rtol=1e-9)

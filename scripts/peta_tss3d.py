@@ -31,7 +31,8 @@ from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.patches import Patch
 from pyproj import Transformer
 
-WIB = pd.Timedelta(hours=7)
+from lokasi import epsg_utm_grid, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
+
 BACKGROUND = "#bff3f3"
 LAND = "#c9c2b0"
 PALETTE = ["#4b0fa6", "#1a1ae6", "#1f5fd6", "#1d8fb5", "#18ab86", "#2ec43a", "#93e05a", "#f2f21e", "#ff0000"]
@@ -56,19 +57,24 @@ def main() -> None:
     ap.add_argument("--circles", type=float, nargs="*", default=[500.0, 1000.0, 2000.0])
     ap.add_argument("--section-half-length", type=float, default=2500.0, help="Setengah panjang penampang (m)")
     ap.add_argument("--zoom", type=float, default=3500.0, help="Setengah lebar peta di sekitar sumber (m); 0 = seluruh domain")
-    ap.add_argument("--utm-epsg", type=int, default=32748)
-    ap.add_argument("--title", default="Sebaran TSS")
+    tambah_argumen_utm(ap)
+    ap.add_argument("--title", default=None, help="Judul (bawaan: Sebaran <param>)")
+    ap.add_argument("--param", default="TSS", help="Nama parameter di label, mis. BOD")
     ap.add_argument("--background", type=float, default=0.0)
     ap.add_argument("--fps", type=float, default=5.0)
     ap.add_argument("--prefix", type=Path, required=True)
     ap.add_argument("--no-gif", action="store_true")
     ap.add_argument("--blocky", action="store_true", help="Gambar per sel grid (bawaan: halus, interpolasi bilinear)")
     ap.add_argument("--upsample", type=int, default=4, help="Faktor penghalusan bilinear untuk peta")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
+    args.title = args.title or f"Sebaran {args.param}"
 
     d3 = xr.open_dataset(args.run_dir / "tss3d.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = d3["lon"].values, d3["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     n = d3.sizes["layer"]
     land = dom["mask"].values == 0
     h = np.nan_to_num(d3["depth"].values)
@@ -165,7 +171,7 @@ def main() -> None:
         ax.tick_params(labelsize=7)
         ax.set_title(title, fontsize=9)
         if legend:
-            ax.legend(handles=handles, title="Kenaikan TSS (mg/L)", loc="center left", bbox_to_anchor=(1.01, 0.5),
+            ax.legend(handles=handles, title=f"Kenaikan {args.param} (mg/L)", loc="center left", bbox_to_anchor=(1.01, 0.5),
                       fontsize=7, title_fontsize=7)
 
     def section(ax, c3, title):
@@ -192,20 +198,20 @@ def main() -> None:
 
     args.prefix.parent.mkdir(parents=True, exist_ok=True)
     times = pd.to_datetime(d3["time"].values).round("h")
-    period = f"{(times[0] + WIB):%d %b %Y %H:%M} – {(times[-1] + WIB):%d %b %Y %H:%M} WIB"
+    period = f"{(times[0] + lokal):%d %b %Y %H:%M} – {(times[-1] + lokal):%d %b %Y %H:%M} {args.tz}"
     rona = f"; rona {_fmt(args.background)} mg/L tidak termasuk" if args.background else ""
 
     fig, axs = plt.subplots(1, 3, figsize=(16, 5.2))
     for ax, (nm, k) in zip(axs, pick.items()):
         plan(ax, cmax[k], f"Lapisan {nm} (lapisan {k + 1} dari {n}); maks {_fmt(float(cmax[k].max()))} mg/L",
              legend=(nm == "permukaan"))
-    fig.suptitle(f"{args.title}\nTSS maksimum per lapisan, {period}{rona}", fontsize=10)
+    fig.suptitle(f"{args.title}\n{args.param} maksimum per lapisan, {period}{rona}", fontsize=10)
     fig.savefig(f"{args.prefix}peta_tss3d_maksimum.png", dpi=130, bbox_inches="tight")
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(10, 4))
-    section(ax, cmax, f"{args.title}: penampang vertikal TSS maksimum ({period})")
-    ax.legend(handles=handles, title="Kenaikan TSS (mg/L)", loc="center left", bbox_to_anchor=(1.01, 0.5),
+    section(ax, cmax, f"{args.title}: penampang vertikal {args.param} maksimum ({period})")
+    ax.legend(handles=handles, title=f"Kenaikan {args.param} (mg/L)", loc="center left", bbox_to_anchor=(1.01, 0.5),
               fontsize=7, title_fontsize=7)
     fig.savefig(f"{args.prefix}penampang_tss3d_maksimum.png", dpi=130, bbox_inches="tight")
     plt.close(fig)
@@ -214,10 +220,10 @@ def main() -> None:
     sea = ~land
     for nm, k in pick.items():
         writer(cmax[k], sea, lon, lat, Path(f"{args.prefix}tss3d_kenaikan_maks_{nm}"), args.utm_epsg, 50.0,
-               f"Kenaikan TSS lapisan {nm}")
+               f"Kenaikan {args.param} lapisan {nm}")
         if args.background:
             writer(cmax[k] + args.background, sea, lon, lat, Path(f"{args.prefix}tss3d_total_maks_{nm}"),
-                   args.utm_epsg, 50.0, f"TSS total lapisan {nm} (rona {args.background:g} mg/L +)")
+                   args.utm_epsg, 50.0, f"{args.param} total lapisan {nm} (rona {args.background:g} mg/L +)")
 
     if args.no_gif:
         return
@@ -227,7 +233,7 @@ def main() -> None:
         fig = plt.figure(figsize=(9.5, 10.5))
         ax1 = fig.add_axes([0.08, 0.36, 0.7, 0.58])
         ax2 = fig.add_axes([0.08, 0.05, 0.7, 0.24])
-        plan(ax1, c3[0], f"{args.title}\n{(times[i] + WIB):%d %b %Y %H:%M} WIB; lapisan dasar, maks "
+        plan(ax1, c3[0], f"{args.title}\n{(times[i] + lokal):%d %b %Y %H:%M} {args.tz}; lapisan dasar, maks "
                          f"{_fmt(float(c3[0].max()))} mg/L{rona}")
         section(ax2, c3, "Penampang vertikal sepanjang garis hitam")
         buf = io.BytesIO()

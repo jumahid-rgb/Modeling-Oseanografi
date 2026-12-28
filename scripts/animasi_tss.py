@@ -3,7 +3,7 @@
 Pemakaian:
     python scripts/animasi_tss.py output/jih_nested --step-hours 3 --out tss_animasi.gif
 
-Butuh matplotlib dan imageio. Waktu ditampilkan dalam WIB (UTC+7).
+Butuh matplotlib dan imageio. Waktu ditampilkan dalam WIB; pakai --tz untuk WITA, WIT atau UTC.
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ import pandas as pd
 import xarray as xr
 from matplotlib.colors import ListedColormap, LogNorm, Normalize
 
-WIB = pd.Timedelta(hours=7)
+from lokasi import selisih_utc, tambah_argumen_waktu
+
 
 
 def _id(x: float) -> str:
@@ -47,7 +48,9 @@ def main() -> None:
     ap.add_argument("--param", default="TSS", help="Nama parameter di label, mis. BOD")
     ap.add_argument("--title", default="TSS tambahan akibat buangan")
     ap.add_argument("--discharge-end", default=None, help="Akhir buangan (UTC, ISO) untuk keterangan judul")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
 
     tss = xr.open_dataset(args.run_dir / "tss.nc")
     hydro = xr.open_dataset(args.run_dir / "hydro.nc")
@@ -103,7 +106,7 @@ def main() -> None:
             state = " (buangan berlangsung)" if t < end else " (setelah buangan)"
         cmax = float(np.nanmax(c))
         ax.set_title(
-            f"{args.title}, {(t + WIB):%d %b %Y %H:%M} WIB{state}\n"
+            f"{args.title}, {(t + lokal):%d %b %Y %H:%M} {args.tz}{state}\n"
             f"{args.param} maksimum {_id(cmax)} mg/L; kontur {' / '.join(_id(x) for x in sorted({args.vmin, *args.levels}))} mg/L",
             fontsize=10,
         )
