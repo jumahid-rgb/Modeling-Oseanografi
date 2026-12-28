@@ -73,6 +73,14 @@ Batasan versi ini: belum ada suku adveksi momentum, viskositas horizontal, maupu
 - Peta TSS maksimum: `python scripts/peta_tss_maksimum.py output/jih_nested --source 107.968 -6.243 --tif` (nilai tertinggi per sel selama simulasi, skala linier; `--tif` menyimpan GeoTIFF WGS84 dan UTM).
 - Area ambang: `python scripts/area_ambang_tss.py output/jih_nested --threshold 20` membuat peta, luas, CSV luas per jam, dan poligon GeoJSON/shapefile (WGS84 dan UTM 48S) area yang pernah melebihi ambang.
 
+### Memakai skrip di lokasi lain
+
+- Zona UTM dihitung otomatis dari lokasi keluaran model; `--utm-epsg` hanya untuk menggantinya.
+- Waktu tampilan bawaan WIB; pakai `--tz WITA`, `--tz WIT` atau `--tz UTC`. Masukan model selalu UTC.
+- `tabel_radius_hidrostatik.py` meminta `--source LON LAT` dan `--cases FOLDER=SUHU ...`; `kurva_flushing_hidrostatik.py` menerima `--cases FOLDER=LABEL ...`.
+- Peluruhan orde satu (`decay_rate`, mis. BOD) berlaku di model 2D dan 3D (`run_tss3d.py`).
+- Paket untuk skrip peta: `pip install -e .[peta]`.
+
 ## Buangan air uji hidrostatik pipa
 
 - `examples/hidrostatik/` : empat musim (Jan/Apr/Agu/Nov 2026), model induk Laut Jawa lalu nested 50 m (270 × 230 sel) berbatimetri GEBCO yang berpusat di titik buangan. Debit 20 m3/jam selama 24 jam, 10 hari. Tracer konservatif = persen air buangan.

@@ -1,7 +1,7 @@
 """Area yang pernah melebihi ambang TSS selama simulasi: peta, luas, dan poligon.
 
 Pemakaian:
-    python scripts/area_ambang_tss.py output/jih_nested --threshold 20 --utm-epsg 32748 \
+    python scripts/area_ambang_tss.py output/jih_nested --threshold 20 \
         --source 107.968 -6.243 --out-dir output/jih_nested/ambang_20
 
 Keluaran: peta PNG, poligon GeoJSON dan shapefile (WGS84 dan UTM), serta CSV luas per jam.
@@ -25,7 +25,8 @@ import shapely
 import xarray as xr
 from matplotlib.colors import ListedColormap
 
-WIB = pd.Timedelta(hours=7)
+from lokasi import epsg_utm_grid, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
+
 
 
 def _id(x: float, nd: int) -> str:
@@ -48,12 +49,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir", type=Path)
     ap.add_argument("--threshold", type=float, default=20.0, help="Ambang TSS (mg/L)")
-    ap.add_argument("--utm-epsg", type=int, default=32748, help="EPSG UTM untuk menghitung luas")
+    tambah_argumen_utm(ap)
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
     ap.add_argument("--out-dir", type=Path, default=None)
     ap.add_argument("--depth-contours", action="store_true", help="Gambar kontur kedalaman berlabel")
     ap.add_argument("--pad-km", type=float, default=1.0, help="Jarak tepi peta dari area ambang (km)")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
 
     thr = args.threshold
     tag = f"{thr:g}".replace(".", "_")
@@ -63,6 +66,7 @@ def main() -> None:
     tss = xr.open_dataset(args.run_dir / "tss.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = tss["lon"].values, tss["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     times = pd.to_datetime(tss["time"].values).round("min")
     over = (tss["tss"] > thr).values
     cmax = tss["tss"].max("time").values
@@ -85,13 +89,14 @@ def main() -> None:
     gutm.to_file(out / f"area_tss_gt{tag}mgL_utm.shp")
 
     # luas per jam
+    kolom_waktu = f"waktu_{args.tz}"
     cell_area = gpd.GeoSeries([cells_to_polygon(np.ones((1, 1), bool), lon[[i, i + 1]], lat[[j, j + 1]])
                                for j, i in [(len(lat) // 2, len(lon) // 2)]], crs=4326).to_crs(args.utm_epsg).area.iloc[0]
-    series = pd.DataFrame({"waktu_WIB": times + WIB, "jumlah_sel": over.sum(axis=(1, 2))})
+    series = pd.DataFrame({kolom_waktu: times + lokal, "jumlah_sel": over.sum(axis=(1, 2))})
     series["luas_m2"] = series["jumlah_sel"] * cell_area
     series.to_csv(out / f"luas_tss_gt{tag}mgL_per_jam.csv", index=False)
     peak = series.loc[series["luas_m2"].idxmax()]
-    first = series.loc[series["jumlah_sel"] > 0, "waktu_WIB"]
+    first = series.loc[series["jumlah_sel"] > 0, kolom_waktu]
 
     # peta
     fig, ax = plt.subplots(figsize=(8.5, 7.5))
@@ -110,7 +115,9 @@ def main() -> None:
         step = 0.5 if np.nanmax(depth) - np.nanmin(depth) < 4 else 1.0
         levels = np.arange(np.floor(np.nanmin(depth)), np.nanmax(depth) + step, step)
         dl = ax.contour(lon[ix], lat[iy], depth, levels=levels, colors="#1f4e79", linewidths=0.8, linestyles="--")
-    ax.contour(lon, lat, cmax, levels=[1.0, thr], colors=["#7b3294", "#e41a1c"], linewidths=[1, 2])
+    acuan = [1.0] if thr > 1.0 else []  # kontur acuan 1 mg/L hanya bila di bawah ambang
+    ax.contour(lon, lat, cmax, levels=[*acuan, thr],
+               colors=["#7b3294", "#e41a1c"][-len(acuan) - 1:], linewidths=[1, 2][-len(acuan) - 1:])
     gpd.GeoSeries([poly], crs=4326).boundary.plot(ax=ax, color="k", lw=1.5)
     if args.source:
         ax.plot(*args.source, marker="*", color="red", mec="k", ms=14, label="titik buangan")
@@ -141,7 +148,7 @@ def main() -> None:
     ha = area_m2 / 1e4
     ax.set_title(
         f"Area yang pernah TSS > {thr:g} mg/L: {_id(ha, 2)} ha ({_ribuan(area_m2)} m²)\n"
-        f"garis hitam = batas sel; merah = kontur {thr:g} mg/L, ungu = 1 mg/L dari TSS maksimum"
+        f"garis hitam = batas sel; merah = kontur {thr:g} mg/L" + (", ungu = 1 mg/L" if acuan else "") + " dari TSS maksimum"
         + ("\ngaris putus-putus biru = kedalaman (m terhadap MSL)" if args.depth_contours else ""),
         fontsize=10,
     )
@@ -150,9 +157,9 @@ def main() -> None:
     plt.close(fig)
 
     print(f"Luas area yang pernah > {thr:g} mg/L: {area_m2:,.0f} m2 ({ha:.2f} ha), {int(env.sum())} sel")
-    print(f"Batas: {w:.5f}-{e:.5f} BT, {s:.5f}-{n:.5f} LS")
-    print(f"Luas sesaat terbesar: {peak['luas_m2']:,.0f} m2 pada {peak['waktu_WIB']:%d %b %Y %H:%M} WIB")
-    print(f"Pertama/terakhir > ambang: {first.min():%d %b %H:%M} / {first.max():%d %b %H:%M} WIB")
+    print(f"Batas: {w:.5f}-{e:.5f} BT, lintang {s:.5f} s.d. {n:.5f}")
+    print(f"Luas sesaat terbesar: {peak['luas_m2']:,.0f} m2 pada {peak[kolom_waktu]:%d %b %Y %H:%M} {args.tz}")
+    print(f"Pertama/terakhir > ambang: {first.min():%d %b %H:%M} / {first.max():%d %b %H:%M} {args.tz}")
     print(f"Lama maksimum di satu sel: {int(hours.max())} jam")
     print(f"Keluaran di {out}")
 

@@ -36,9 +36,9 @@ from matplotlib.patches import Patch
 from pyproj import Transformer
 from scipy.ndimage import map_coordinates, zoom
 
+from lokasi import epsg_utm_grid, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
 from oseanid.hidrostatik import Hydrotest
 
-WIB = pd.Timedelta(hours=7)
 BACKGROUND = "#bff3f3"
 LAND = "#c9c2b0"
 PALETTE = ["#4b0fa6", "#1a1ae6", "#1f5fd6", "#1d8fb5", "#18ab86", "#2ec43a", "#93e05a", "#f2f21e", "#ff0000"]
@@ -71,12 +71,14 @@ def main() -> None:
     ap.add_argument("--temp", type=float, required=True)
     ap.add_argument("--salinity", type=float, default=32.5)
     ap.add_argument("--ph-ambient", type=float, default=8.1)
+    ap.add_argument("--bisulfite", type=float, default=500.0, help="Dosis NaHSO3 di air uji (mg/L)")
+    ap.add_argument("--dye", type=float, default=50.0, help="Dosis fluorescein di air uji (mg/L)")
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), required=True)
     ap.add_argument("--circles", type=float, nargs="*", default=[500.0, 1000.0, 2000.0])
     ap.add_argument("--section-half-length", type=float, default=5000.0, help="Setengah panjang penampang (m)")
     ap.add_argument("--zoom", type=float, default=0.0, help="Setengah lebar peta (m); 0 = seluruh domain")
     ap.add_argument("--upsample", type=int, default=4)
-    ap.add_argument("--utm-epsg", type=int, default=32748)
+    tambah_argumen_utm(ap)
     ap.add_argument("--title", default="")
     ap.add_argument("--prefix", type=Path, required=True)
     ap.add_argument("--fps", type=float, default=5.0)
@@ -86,11 +88,14 @@ def main() -> None:
     ap.add_argument("--end-hours", type=float, default=24.0, help="Akhir buangan, jam sejak awal simulasi")
     ap.add_argument("--flush-param", default="fluorescein")
     ap.add_argument("--only-flushing", action="store_true", help="Hanya buat panel flushing")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
 
     m2 = _load_2d()
     LEVELS, NAMES = LEVELS3D, m2.NAMES
-    chem = Hydrotest(temp_c=args.temp, salinity=args.salinity, ph_ambient=args.ph_ambient)
+    chem = Hydrotest(bisulfite_dose=args.bisulfite, dye_dose=args.dye, temp_c=args.temp,
+                     salinity=args.salinity, ph_ambient=args.ph_ambient)
 
     def fields(p: np.ndarray) -> dict[str, np.ndarray]:
         f = np.nan_to_num(p) / 100.0
@@ -101,6 +106,7 @@ def main() -> None:
     d3 = xr.open_dataset(args.run_dir / "tss3d.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = d3["lon"].values, d3["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     n = d3.sizes["layer"]
     land = dom["mask"].values == 0
     h = np.nan_to_num(d3["depth"].values) if "depth" in d3 else np.nan_to_num(dom["depth"].values)
@@ -209,7 +215,7 @@ def main() -> None:
 
     args.prefix.parent.mkdir(parents=True, exist_ok=True)
     times = pd.to_datetime(d3["time"].values).round("h")
-    period = f"{(times[0] + WIB):%d %b %Y %H:%M} – {(times[-1] + WIB):%d %b %Y %H:%M} WIB"
+    period = f"{(times[0] + lokal):%d %b %Y %H:%M} – {(times[-1] + lokal):%d %b %Y %H:%M} {args.tz}"
     if args.after_hours:
         key = args.flush_param
         name, unit = NAMES[key]
@@ -225,7 +231,7 @@ def main() -> None:
             ax2 = fig.add_axes([0.42, top - 0.68 / k, 0.44, 0.5 / k])
             lab = f"{ah:g} jam" if ah >= 1 else f"{ah * 60:g} menit"
             plan(ax1, c3[n - 1], key, f"({letters[r]}) {lab} setelah pembuangan berakhir, "
-                                      f"{(times[i] + WIB):%d %b %Y %H:%M} WIB\nlapisan permukaan, maks "
+                                      f"{(times[i] + lokal):%d %b %Y %H:%M} {args.tz}\nlapisan permukaan, maks "
                                       f"{_fmt(float(c3[n - 1].max()))} {unit}", legend=False)
             section(ax2, c3, key, f"({letters[r]}) Penampang melintang sepanjang garis hitam; maks seluruh lapisan "
                                   f"{_fmt(float(c3.max()))} {unit}", legend=True)
@@ -275,7 +281,7 @@ def main() -> None:
             fig = plt.figure(figsize=(9.5, 10.5))
             ax1 = fig.add_axes([0.08, 0.36, 0.7, 0.58])
             ax2 = fig.add_axes([0.08, 0.05, 0.7, 0.24])
-            plan(ax1, c3[n - 1], key, f"{name}, {args.title}\n{(times[i] + WIB):%d %b %Y %H:%M} WIB; lapisan permukaan, "
+            plan(ax1, c3[n - 1], key, f"{name}, {args.title}\n{(times[i] + lokal):%d %b %Y %H:%M} {args.tz}; lapisan permukaan, "
                                       f"maks {_fmt(float(c3[n - 1].max()))} {unit}")
             section(ax2, c3, key, "Penampang melintang sepanjang garis hitam")
             buf = io.BytesIO()

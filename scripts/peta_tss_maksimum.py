@@ -19,7 +19,8 @@ import pandas as pd
 import xarray as xr
 from matplotlib.colors import ListedColormap, LogNorm, Normalize
 
-WIB = pd.Timedelta(hours=7)
+from lokasi import epsg_utm_grid, selisih_utc, tambah_argumen_utm, tambah_argumen_waktu
+
 
 
 def _id(x: float) -> str:
@@ -36,17 +37,20 @@ def main() -> None:
     ap.add_argument("--levels", type=float, nargs="+", default=[0.01, 0.1, 1.0, 20.0])
     ap.add_argument("--source", type=float, nargs=2, metavar=("LON", "LAT"), default=None)
     ap.add_argument("--tif", action="store_true", help="Simpan juga GeoTIFF (WGS84 dan UTM)")
-    ap.add_argument("--utm-epsg", type=int, default=32748)
+    tambah_argumen_utm(ap)
     ap.add_argument("--utm-res", type=float, default=50.0, help="Resolusi GeoTIFF UTM (m)")
     ap.add_argument("--param", default="TSS", help="Nama parameter di label dan tag GeoTIFF, mis. BOD")
     ap.add_argument("--title", default="TSS maksimum yang pernah terjadi akibat buangan pemboran")
+    tambah_argumen_waktu(ap)
     args = ap.parse_args()
+    lokal = selisih_utc(args.tz)
 
     tss = xr.open_dataset(args.run_dir / "tss.nc")
     dom = xr.open_dataset(args.run_dir / "domain.nc")
     lon, lat = tss["lon"].values, tss["lat"].values
+    args.utm_epsg = epsg_utm_grid(args.utm_epsg, lon, lat)
     cmax = tss["tss"].max("time").values
-    times = pd.to_datetime(tss["time"].values).round("min") + WIB
+    times = pd.to_datetime(tss["time"].values).round("min") + lokal
 
     fig, ax = plt.subplots(figsize=(9.5, 7.2))
     ax.set_facecolor("#dfeef7")
@@ -68,7 +72,7 @@ def main() -> None:
     ax.set_xlabel("Bujur (°BT)")
     ax.set_ylabel("Lintang (°)")
     ax.set_title(
-        f"{args.title}\n{times[0]:%d %b %Y %H:%M} – {times[-1]:%d %b %Y %H:%M} WIB; "
+        f"{args.title}\n{times[0]:%d %b %Y %H:%M} – {times[-1]:%d %b %Y %H:%M} {args.tz}; "
         f"nilai tertinggi {_id(float(np.nanmax(cmax)))} mg/L; kontur {' / '.join(_id(x) for x in levels)} mg/L",
         fontsize=10,
     )
@@ -107,7 +111,7 @@ def write_geotiffs(values, sea, lon, lat, stem: Path, utm_epsg: int, utm_res: fl
     out = np.full((h, w), nodata, dtype="float32")
     reproject(data, out, src_transform=transform, src_crs="EPSG:4326", src_nodata=nodata,
               dst_transform=t_utm, dst_crs=f"EPSG:{utm_epsg}", dst_nodata=nodata, resampling=Resampling.nearest)
-    suffix = f"utm{utm_epsg % 100}s" if utm_epsg // 100 == 327 else f"epsg{utm_epsg}"
+    suffix = {326: f"utm{utm_epsg % 100}n", 327: f"utm{utm_epsg % 100}s"}.get(utm_epsg // 100, f"epsg{utm_epsg}")
     utm = stem.parent / f"{stem.name}_{suffix}.tif"
     with rasterio.open(utm, "w", crs=f"EPSG:{utm_epsg}", transform=t_utm, **{**profile, "height": h, "width": w}) as dst:
         dst.write(out, 1)

@@ -15,6 +15,8 @@ Proses vertikal diselesaikan implisit (algoritme Thomas per kolom):
 * difusi vertikal parabolik ``Kz = kappa u* H s (1 - s) + Kz_min`` dengan ``u* = sqrt(Cd) |U|``;
 * pengendapan ``ws C`` dari lapisan atas ke bawah, dan dari lapisan dasar ke ``bed``.
 
+Peluruhan orde satu (misalnya BOD) diterapkan di semua lapisan bila ``decay_rate`` > 0, seperti model 2D.
+
 Resuspensi tidak dimodelkan. Pembelokan arus oleh angin (geser permukaan) tidak dimasukkan:
 profil arus hanya mengikuti gesekan dasar. Ini cocok untuk sumber dekat dasar di perairan
 dangkal yang didominasi pasut.
@@ -150,6 +152,10 @@ class Tss3DModel:
         c_new = _thomas(lower, diag, upper, r * c)
         c_new = np.where(g.sea, np.maximum(c_new, 0.0), 0.0)
         self.bed += ws * c_new[0] * dt
+        if p.decay_rate > 0:
+            c_dec = c_new * np.exp(-p.decay_rate * dt)
+            self.decayed += float(np.sum((c_new - c_dec) * target))
+            c_new = c_dec
         self.c3 = c_new
         np.maximum(self.cmax3, c_new, out=self.cmax3)
         if self.record_every:
